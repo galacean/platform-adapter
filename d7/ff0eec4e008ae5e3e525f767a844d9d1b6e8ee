@@ -1,0 +1,28 @@
+package.json
+  s_cabe2210eb5b7f::t_759ca265ac34f8 47,55
+adapter/src/platforms/tiktok/minigame/engine/ResourceManager.ts
+  s_cabe2210eb5b7f::t_14323e71fc8638 51,77-80
+adapter/tests/ResourceManager.test.ts
+  s_cabe2210eb5b7f::t_759ca265ac34f8 1-3,5-24,26-135
+  s_cabe2210eb5b7f::t_9343b58425a6a7 4,25
+adapter/src/platforms/wechat/minigame/engine/ResourceManager.ts
+  s_cabe2210eb5b7f::t_14323e71fc8638 51,77-80
+pnpm-lock.yaml
+  s_cabe2210eb5b7f::t_b9e27f97ad5079 66-68,96-104,1233-1243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d7ff0eec4e008ae5e3e525f767a844d9d1b6e8ee",
+  "prompts": {},
+  "sessions": {
+    "s_cabe2210eb5b7f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e30f-cd64-7472-bacd-6912dbf7a792",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "詹应威 <zhanyingwei@U-Y35FJPVH-2230.local>"
+    }
+  }
+}
