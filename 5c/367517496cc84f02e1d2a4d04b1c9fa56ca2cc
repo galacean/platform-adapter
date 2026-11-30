@@ -1,0 +1,29 @@
+conformance/project/cases/engine.ts
+  s_5aefc7bb726cf6::t_ae9b84e10d56e2 16,108,125,150,176,207,238,240-241,243-255,257-265,267-277
+  s_5aefc7bb726cf6::t_156eac4687a7b7 420
+conformance/lib/assets.mjs
+  s_5aefc7bb726cf6::t_5c0ca3c0c4c4c6 240
+  s_5aefc7bb726cf6::t_ae9b84e10d56e2 239,241
+adapter/src/platforms/tiktok/minigame/engine/ResourceManager.ts
+  s_5aefc7bb726cf6::t_344bf0e35e67cb 4-9
+adapter/src/platforms/wechat/minigame/engine/ResourceManager.ts
+  s_5aefc7bb726cf6::t_e69ba6e709b264 4-9
+adapter/tests/ResourceManager.test.ts
+  s_5aefc7bb726cf6::t_afec2f2eaa8c35 1,6-14,17-25,28-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5c367517496cc84f02e1d2a4d04b1c9fa56ca2cc",
+  "prompts": {},
+  "sessions": {
+    "s_5aefc7bb726cf6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c0f-3edd-7e32-95ea-24caa36bcc7c",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "詹应威 <zhanyingwei@U-Y35FJPVH-2230.local>"
+    }
+  }
+}
