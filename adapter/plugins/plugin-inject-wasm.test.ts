@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { injectWASM } from './plugin-inject-wasm.js';
 
-// Shape of the Emscripten glue in @galacean/engine-physics-physx 2.0 (libs/physx.release.js).
+// Shape of the Emscripten glue in @galacean/engine-physics-physx 2.0 (dist/libs/physx.release.js).
 const awaitGlue = `
 var PHYSX = (() => {
   var wasmBinaryFile;

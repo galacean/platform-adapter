@@ -355,7 +355,7 @@ export const engineOverrideCases: Case[] = [
     id: "physx-initialize",
     category: "engine-override",
     title: "PhysX 初始化（WASM 分包）",
-    covers: "PhysXPhysics.initialize override, inject-wasm (await glue), WXWebAssembly",
+    covers: "PhysXPhysics._loadRuntime override, inject-wasm (await glue), WXWebAssembly",
     async run(ctx) {
       requirePhysics(ctx);
     }
