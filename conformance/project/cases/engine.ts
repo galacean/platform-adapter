@@ -13,6 +13,7 @@ import {
   PBRMaterial,
   PlaneColliderShape,
   PrimitiveMesh,
+  Scene,
   Sprite,
   SpriteRenderer,
   SphereColliderShape,
@@ -104,7 +105,7 @@ export const engineOverrideCases: Case[] = [
     id: "subpackage-asset",
     category: "engine-override",
     title: "分包中的资源",
-    covers: "ResourceManager._loadSubpackageAndMainAsset override → the platform's loadSubpackage",
+    covers: "ResourceManager._loadSubpackage → the platform's loadSubpackage",
     async run(ctx) {
       const spy = spySubpackage(ctx);
       try {
@@ -121,7 +122,7 @@ export const engineOverrideCases: Case[] = [
     id: "subpackage-asset-concurrent",
     category: "engine-override",
     title: "分包资源并发加载只加载一份",
-    covers: "ResourceManager._loadSubpackageAndMainAsset override: the load is registered before loadSubpackage answers",
+    covers: "ResourceManager._loadSubpackage: the load is registered before loadSubpackage answers",
     async run(ctx) {
       const spy = spySubpackage(ctx);
       try {
@@ -146,7 +147,7 @@ export const engineOverrideCases: Case[] = [
     id: "subpackage-asset-failure",
     category: "engine-override",
     title: "分包加载失败后可以重试",
-    covers: "ResourceManager._loadSubpackageAndMainAsset override: a failed load leaves nothing behind",
+    covers: "ResourceManager._loadSubpackage: a failed load leaves nothing behind",
     async run(ctx) {
       const spy = spySubpackage(ctx);
       const attempt = () =>
@@ -172,7 +173,7 @@ export const engineOverrideCases: Case[] = [
     id: "subpackage-asset-cancel",
     category: "engine-override",
     title: "分包资源加载中可以取消",
-    covers: "ResourceManager.cancelNotLoaded while the override waits for loadSubpackage",
+    covers: "ResourceManager.cancelNotLoaded while waiting for the platform subpackage",
     async run(ctx) {
       registerSubpackageAsset(ctx, "blue.png", "conf-sub");
       const cancelRightAfterStart = async (when: string) => {
@@ -203,7 +204,7 @@ export const engineOverrideCases: Case[] = [
     id: "subpackage-asset-cancel-reload",
     category: "engine-override",
     title: "取消分包资源后立即重新加载，仍然只加载一份",
-    covers: "ResourceManager._loadSubpackageAndMainAsset override: the loading entry has one owner, so Engine's cleanup of a canceled load cannot remove the entry of the reload",
+    covers: "ResourceManager._loadSubpackage: the loading entry has one owner, so Engine's cleanup of a canceled load cannot remove the entry of the reload",
     async run(ctx) {
       registerSubpackageAsset(ctx, "yellow.png", "conf-sub");
       const url = "conf-sub/yellow.png";
@@ -234,25 +235,46 @@ export const engineOverrideCases: Case[] = [
     }
   },
   {
+    id: "subpackage-uncached-scene",
+    category: "engine-override",
+    title: "同 URL 的两个独立场景加载都能取消并重试",
+    covers: "SceneLoader useCache=false while waiting for a mini-game subpackage",
+    async run(ctx) {
+      const url = "conf-sub/level.scene";
+      registerSubpackageAsset(ctx, "level.scene", "conf-sub", AssetType.Scene);
+      const loadScene = () => load<Scene>(ctx.engine, url, AssetType.Scene);
+      const outcome = () => loadScene().then(() => "resolved", (error) => String(error));
+      const canceled = [outcome(), outcome()];
+      ctx.engine.resourceManager.cancelNotLoaded(url);
+      assert((await Promise.all(canceled)).every((result) => result === "canceled"), "both requests should be canceled");
+      const [a, b] = await Promise.all([loadScene(), loadScene()]);
+      try {
+        assert(a !== b && a.name === "level" && b.name === "level", "retries should create two independent scenes");
+      } finally {
+        a.destroy();
+        if (a !== b) b.destroy();
+      }
+    }
+  },
+  {
     id: "subpackage-subasset-failure",
     category: "engine-override",
-    title: "分包加载失败后不留下子资源的回调记录",
-    covers: "ResourceManager._loadSubpackageAndMainAsset override: a sub-asset request (url?q=…) whose subpackage fails leaves nothing behind",
+    title: "分包子资源失败后可以重新请求分包",
+    covers: "A retry of a sub-asset query starts a new subpackage request after a failure",
     async run(ctx) {
-      const rm: any = ctx.engine.resourceManager;
-      // Engine's internal tables: the callbacks of sub-asset requests, and the loads that are running.
-      if (typeof rm._subAssetPromiseCallbacks !== "object" || typeof rm._loadingPromises !== "object") {
-        return { status: "skip", detail: "ResourceManager._subAssetPromiseCallbacks / _loadingPromises not found" };
-      }
+      const spy = spySubpackage(ctx);
       registerSubpackageAsset(ctx, "any.gltf", "conf-missing", AssetType.GLTF);
-      const outcome = await load(ctx.engine, "conf-missing/any.gltf?q=meshes[0][0]", AssetType.GLTF).then(
-        () => "resolved",
-        (error) => `rejected: ${String(error?.message ?? error).slice(0, 80)}`
-      );
-      assert(outcome.startsWith("rejected"), `a sub-asset of a subpackage that does not exist ${outcome}`);
-      const left = [...Object.keys(rm._subAssetPromiseCallbacks), ...Object.keys(rm._loadingPromises)].filter((key) => key.indexOf("any.gltf") >= 0);
-      assert(left.length === 0, `the failed load left entries behind: ${JSON.stringify(left)}`);
-      return { status: "pass", detail: outcome };
+      try {
+        for (let i = 0; i < 2; i++) {
+          const outcome = await load(ctx.engine, "conf-missing/any.gltf?q=meshes[0][0]", AssetType.GLTF).then(
+            () => "resolved", () => "rejected"
+          );
+          assert(outcome === "rejected", "the missing subpackage should reject the sub-asset request");
+        }
+        assert(spy.calls.length === 2, "retry should ask the platform again");
+      } finally {
+        spy.restore();
+      }
     }
   },
   {
@@ -395,7 +417,7 @@ export const engineOverrideCases: Case[] = [
       body.transform.setPosition(0, 2, 0);
       const shape = new MeshColliderShape();
       shape.isConvex = true;
-      shape.mesh = PrimitiveMesh.createCuboid(ctx.engine, 1, 1, 1, false);
+      shape.mesh = PrimitiveMesh.createCuboid(ctx.engine, 1, 1, 1, { keepMeshData: true });
       body.addComponent(DynamicCollider).addShape(shape);
       await ctx.wait(1500);
       const y = body.transform.position.y;

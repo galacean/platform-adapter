@@ -236,6 +236,9 @@ export async function writeAssets(projectDir) {
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(main, name), content);
 
   writeFileSync(path.join(sub, "red.png"), red);
+  writeFileSync(path.join(sub, "level.scene"), JSON.stringify({
+    version: "2.0", refs: [], entities: [], components: [], scene: { name: "level", rootEntities: [], background: { mode: 0, color: [0, 0, 0, 1] } }
+  }));
   // One file per subpackage case, so no case finds another's texture in Engine's cache.
   writeFileSync(path.join(sub, "green.png"), png(4, 4, [0, 255, 0]));
   writeFileSync(path.join(sub, "blue.png"), png(4, 4, [0, 0, 255]));
