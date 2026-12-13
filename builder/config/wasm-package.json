@@ -1,8 +1,8 @@
 {
   "physx": {
     "@galacean/engine-physics-physx": {
-      "wasmBinary": "libs/physx.release.wasm",
-      "loader": "libs/physx.release.js"
+      "wasmBinary": "dist/libs/physx.release.wasm",
+      "loader": "dist/libs/physx.release.js"
     }
   },
   "ktx2": {
