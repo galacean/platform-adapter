@@ -3,20 +3,34 @@ import fs from 'fs-extra';
 
 import Package from './Package.js';
 
-const UMD_BUNDLE = 'dist/browser.js';
+const UMD_BUNDLES = ['dist/browser.js', 'dist/umd/browser.js'];
+
+// Engine 2.0's UMD re-exports these packages. Its extensions still require them
+// by their npm names, and KTX2 projects also install loader for its WASM files.
+export const engineModules = new Set([
+  '@galacean/engine-core',
+  '@galacean/engine-math',
+  '@galacean/engine-rhi-webgl',
+  '@galacean/engine-loader',
+]);
+
+export function withEngineAliases(entries: { find: string, replacement: string }[]) {
+  const engine = entries.find(entry => entry.find === '@galacean/engine');
+  if (!engine) return entries;
+  return entries.concat(Array.from(engineModules, find => ({ find, replacement: engine.replacement })));
+}
 
 /**
  * Pick the single self-contained script that is copied into the mini-game.
- * Galacean packages that declare `umd` ship it at `dist/browser.js`; since Engine 2.0 the
- * `browser` field is gone and `main` imports sibling packages that are never copied.
+ * Engine and Toolkit ship their UMD bundles in different directories.
+ * Engine's main entry imports sibling packages that are never copied.
  */
 export function resolveDependencyScript(dependencyDir: string, packageInfo: Package): string | undefined {
   if (packageInfo.umd) {
-    if (fs.pathExistsSync(path.join(dependencyDir, UMD_BUNDLE))) {
-      return UMD_BUNDLE;
-    }
+    const bundle = UMD_BUNDLES.find(file => fs.pathExistsSync(path.join(dependencyDir, file)));
+    if (bundle) return bundle;
     if (packageInfo.name.startsWith('@galacean/')) {
-      throw new Error(`'${packageInfo.name}' declares umd but '${UMD_BUNDLE}' is missing; the mini-game would ship without it.`);
+      throw new Error(`'${packageInfo.name}' declares umd but no bundle was found at ${UMD_BUNDLES.join(' or ')}.`);
     }
   }
   return packageInfo.browser ?? packageInfo.main;

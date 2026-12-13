@@ -15,7 +15,7 @@ import { createResolveMatcher, escapeGlob, getRelativePath, getSubDirRelativePat
 import { rootDir } from '../cli.js';
 import Package from './Package.js';
 import rebuildDependency from '../plugins/plugin-rebuild-dependency.js';
-import { resolveDependencyScript } from './DependencyScript.js';
+import { engineModules, resolveDependencyScript, withEngineAliases } from './DependencyScript.js';
 import { compileTarget, lowersBigIntLiterals } from '../../adapter/bundle/API.js';
 import { downlevelBigInt } from '../../adapter/plugins/plugin-downlevel-bigint.js';
 
@@ -86,23 +86,21 @@ class BuildTask {
 
     let external: any[] = [];
     let mappingDependencies: Array<{ find: string, replacement: string }> = [];
-    buildSettings.dependencies?.forEach(_dependency => {
-      const packageInfo = parseDependencies(_dependency);
-      if (packageInfo) {
-        const dependencyScript = resolveDependencyScript(_dependency, packageInfo);
-        if (!dependencyScript) {
-          console.log(chalk.yellow(`No browser or main file found in '${_dependency}'`));
-          return;
-        }
-        const src = path.join(_dependency, dependencyScript);
-        const dependency = packageInfo.name;
-        const dest = path.join(buildSettings.output!, dependencyPath, dependency);
-        copyAssets.push({ src: escapeGlob(src), dest });
-        console.log(chalk.blue(`Copy dependencies '${src}' to '${dest}'`));
-        const basename = path.basename(dependencyScript);
-        mappingDependencies.push({ find: packageInfo.name, replacement: path.join(dependency, basename) });
+    const packages = (buildSettings.dependencies ?? []).map(dir => ({ dir, info: parseDependencies(dir) }));
+    const hasEngine = packages.some(({ info }) => info?.name === '@galacean/engine');
+    for (const { dir, info } of packages) {
+      if (!info || (hasEngine && engineModules.has(info.name))) continue;
+      const dependencyScript = resolveDependencyScript(dir, info);
+      if (!dependencyScript) {
+        console.log(chalk.yellow(`No browser or main file found in '${dir}'`));
+        continue;
       }
-    });
+      const src = path.join(dir, dependencyScript);
+      const dest = path.join(buildSettings.output!, dependencyPath, info.name);
+      copyAssets.push({ src: escapeGlob(src), dest });
+      console.log(chalk.blue(`Copy dependencies '${src}' to '${dest}'`));
+      mappingDependencies.push({ find: info.name, replacement: path.join(info.name, path.basename(dependencyScript)) });
+    }
 
     // Prepare webassembly files
     const wasmloaders = [];
@@ -169,7 +167,7 @@ class BuildTask {
       input: buildParams.input,
       plugins: [
         alias({
-          entries: buildParams.dependencies,
+          entries: withEngineAliases(buildParams.dependencies),
           customResolver: function (id, importer) {
             return {
               id: normalizePath(getSubDirRelativePath(buildSettings.project!, importer) + path.join(dependencyPath, id)),
@@ -258,7 +256,7 @@ class BuildTask {
     return rollup({
       input,
       plugins: [
-        rebuildDependency(buildParams.dependencies),
+        rebuildDependency(withEngineAliases(buildParams.dependencies)),
         buildSettings.visualizer && visualizer({
           filename: path.join(buildSettings.project, '.trash', 'dependency.html'),
           template: 'treemap',
