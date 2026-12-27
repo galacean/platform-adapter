@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import AlipayXHR from '../src/platforms/alipay/minigame/polyfill/XMLHttpRequest';
 import KuaishouXHR from '../src/platforms/kuaishou/minigame/polyfill/XMLHttpRequest';
+import EventTarget from '../src/common/polyfill/EventTarget';
 import WechatXHR from '../src/platforms/wechat/minigame/polyfill/XMLHttpRequest';
 import TiktokXHR from '../src/platforms/tiktok/minigame/polyfill/XMLHttpRequest';
 
@@ -86,6 +87,54 @@ describe.each([
     expect(xhr.response).toEqual(value);
   });
 
+  it.each([['<html>', null], ['\uFEFF{"ok":1}', { ok: 1 }], ['"{bad}"', '{bad}']])(
+    'decodes JSON %j like a browser', (body, expected) => {
+      const { xhr, calls } = setup();
+      xhr.responseType = 'json';
+      xhr.send();
+      calls[0].success({ data: body });
+      expect(xhr.response).toEqual(expected);
+    }
+  );
+
+  it('treats a missing file as an error even if its path contains abort', () => {
+    const { xhr, calls } = setup();
+    xhr.open('GET', 'public/AbortDialog/data.json');
+    xhr.send();
+    calls[0].fail({ errMsg: 'readFile:fail no such file public/AbortDialog/data.json' });
+    expect(xhr.onerror).toHaveBeenCalledOnce();
+    expect(xhr.onabort).not.toHaveBeenCalled();
+  });
+
+  it('can abort from the headers callback', () => {
+    const { xhr, calls } = setup();
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState === XHR.HEADERS_RECEIVED) xhr.abort();
+    };
+    xhr.send();
+    calls[0].success({ data: 'late', header: { etag: 'old' } });
+    expect(xhr.status).toBe(0);
+    expect(xhr.getAllResponseHeaders()).toBe('');
+    expect(xhr.onload).not.toHaveBeenCalled();
+    expect(xhr.onabort).toHaveBeenCalledOnce();
+    expect(xhr.onloadend).toHaveBeenCalledOnce();
+  });
+
+  it('does not complete a request replaced during loading', () => {
+    const { xhr, calls } = setup();
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState !== XHR.LOADING) return;
+      xhr.onreadystatechange = null;
+      xhr.open('GET', 'next.json');
+      xhr.send();
+      calls[1].success({ data: 'new' });
+    };
+    xhr.send();
+    calls[0].success({ data: 'old' });
+    expect(xhr.response).toBe('new');
+    expect(xhr.onload).toHaveBeenCalledOnce();
+  });
+
   it('keeps local binary data without a responseText copy', () => {
     const { xhr, calls } = setup();
     const data = new ArrayBuffer(1024);
@@ -96,6 +145,16 @@ describe.each([
     expect(xhr.response).toBe(data);
     expect(xhr.responseText).toBe('');
   });
+});
+
+it('can dispatch on a mixed-in event target before any listener is registered', () => {
+  const target = Object.create(EventTarget.prototype);
+  const listener = vi.fn();
+  target.dispatchEvent({ type: 'visibilitychange' });
+  target.removeEventListener('visibilitychange', listener);
+  target.addEventListener('visibilitychange', listener);
+  target.dispatchEvent({ type: 'visibilitychange' });
+  expect(listener).toHaveBeenCalledOnce();
 });
 
 it('shares a Basis attempt, propagates failure and retries without a worker pool', async () => {
