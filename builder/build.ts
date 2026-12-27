@@ -90,9 +90,11 @@ function pushWASMElements(source: WASMWrapper[], target: WASMWrapper | WASMWrapp
       }
 
       const npmPath = path.join(projectPath, "node_modules");
-      // Prepare wasm modules
-      buildSettings.dependencies = [];
-      buildSettings.wasm = [] as WASMWrapper[];
+      buildSettings.dependencies = Object.keys(packageJson.dependencies ?? {})
+        .map(dependency => normalizePath(path.join(npmPath, dependency)))
+        .filter(dir => fs.pathExistsSync(dir));
+
+      buildSettings.wasm = [];
       if (buildSettings.extraWASM) {
         const extraWASM = loadPackageJson(path.join(projectPath, buildSettings.extraWASM));
         if (extraWASM) {
@@ -113,14 +115,6 @@ function pushWASMElements(source: WASMWrapper[], target: WASMWrapper | WASMWrapp
           extraWASMKeys.forEach(wasmKey => {
             pushWASMElements(buildSettings.wasm, extraWASM[wasmKey], projectPath);
           });
-        }
-
-        const dependencies = buildSettings.dependencies;
-        for (const dependency in packageJson.dependencies) {
-          const dependencyPath = normalizePath(path.join(npmPath, dependency)) ;
-          if (fs.pathExistsSync(dependencyPath)) {
-            dependencies.push(dependencyPath);
-          }
         }
       }
     }

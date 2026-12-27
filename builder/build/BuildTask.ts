@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import path from 'path';
 import fs from 'fs-extra';
-import { rollup } from 'rollup';
+import { rollup, type Plugin } from 'rollup';
 import copy from 'rollup-plugin-copy';
 import alias from '@rollup/plugin-alias';
 import resolve from '@rollup/plugin-node-resolve';
@@ -11,7 +11,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 
 import BuildSettings from './BuildSettings.js';
-import { createResolveMatcher, escapeGlob, getRelativePath, getSubDirRelativePath, loadPackageJson, normalizePath } from '../utils/Utils.js';
+import { escapeGlob, getRelativePath, getSubDirRelativePath, loadPackageJson, normalizePath } from '../utils/Utils.js';
 import { rootDir } from '../cli.js';
 import Package from './Package.js';
 import rebuildDependency from '../plugins/plugin-rebuild-dependency.js';
@@ -20,11 +20,32 @@ import { compileTarget, lowersBigIntLiterals } from '../../adapter/bundle/API.js
 import { downlevelBigInt } from '../../adapter/plugins/plugin-downlevel-bigint.js';
 
 type BuildParams = {
-  [key: string]: any,
   input: string[],
   copyAssets?: Array<{ src: string, dest: string }>,
-  dependencies?: Array<{ find: string, replacement: string }>,
-  external?: string[],
+  dependencies: Array<{ find: string, replacement: string }>,
+}
+
+function platformModules({ project, wasm = [] }: BuildSettings): Plugin {
+  // The adapter writes each loader to the output root, even when its source lives elsewhere.
+  const modules = new Map<string, string>();
+  for (const loader of ['polyfill.js', ...wasm.map(item => item.loader)]) {
+    const name = path.basename(loader);
+    modules.set(name, name);
+    modules.set(path.resolve(project, name), name);
+    modules.set(path.resolve(project, loader), name);
+  }
+  return {
+    name: 'platform-modules',
+    resolveId(source, importer) {
+      if (!importer) return;
+      const id = source.startsWith('.') ? path.resolve(path.dirname(importer), source) : source;
+      const name = modules.get(id) ?? modules.get(id + '.js');
+      if (!name) return;
+      return path.isAbsolute(id)
+        ? { id: path.resolve(project, name), external: 'relative' }
+        : { id, external: true };
+    }
+  };
 }
 
 function parseDependencies(modules: string): Package | null {
@@ -84,7 +105,6 @@ class BuildTask {
       }));
     }
 
-    let external: any[] = [];
     let mappingDependencies: Array<{ find: string, replacement: string }> = [];
     const packages = (buildSettings.dependencies ?? []).map(dir => ({ dir, info: parseDependencies(dir) }));
     const hasEngine = packages.some(({ info }) => info?.name === '@galacean/engine');
@@ -103,7 +123,6 @@ class BuildTask {
     }
 
     // Prepare webassembly files
-    const wasmloaders = [];
     if (buildSettings.wasm && buildSettings.wasm.length > 0) {
       const wasmSubpackageDir = path.join(buildSettings.output!, 'public/wasmSubpackage');
       fs.ensureDirSync(wasmSubpackageDir);
@@ -118,24 +137,13 @@ class BuildTask {
         dest = buildSettings.output!;
         console.log(chalk.blue(`Copy webassembly loader '${src}' to '${dest}'`));
         copyAssets.push({ src: escapeGlob(src), dest });
-        const filename = path.basename(src);
-        wasmloaders.push(filename);
-
-        // Treat webassembly loader as external dependency
-        external.push(createResolveMatcher(filename));
       });
     }
 
-    // Treat polyfill as external dependency
-    external.push(createResolveMatcher('polyfill'));
-    external = external.flat();
-
     const buildParams: BuildParams = {
       input,
-      external,
       dependencies: mappingDependencies,
       copyAssets,
-      wasmloaders,
     };
 
     console.log(chalk.green(`Start build project`));
@@ -166,6 +174,7 @@ class BuildTask {
     return rollup({
       input: buildParams.input,
       plugins: [
+        platformModules(buildSettings),
         alias({
           entries: withEngineAliases(buildParams.dependencies),
           customResolver: function (id, importer) {
@@ -203,7 +212,6 @@ class BuildTask {
           open: true,
         })
       ],
-      external: buildParams.external,
       onwarn(warning) {
         if (warning.code === 'THIS_IS_UNDEFINED') return;
         console.warn(warning.message);
@@ -293,9 +301,6 @@ class BuildTask {
    * @param buildParams Build parameters containing the dependencies to be adapted.
    */
   private async adaptDependencies(buildParams: BuildParams) {
-    if (!buildParams.dependencies || buildParams.dependencies.length === 0) {
-      return;
-    }
     const { _dependencyPath, _buildSettings } = this;
     const toAdaptPath = ({ find, replacement }: { find: string, replacement: string }) =>
       normalizePath(path.join(_dependencyPath, find, path.basename(replacement)));
@@ -305,7 +310,7 @@ class BuildTask {
     const adaptDepsArray = buildParams.dependencies
       .filter(({ find }) => !find.includes('@galacean'))
       .map(toAdaptPath);
-    const wasmLoaderArray = buildParams.wasmloaders ?? [];
+    const wasmLoaderArray = (_buildSettings.wasm ?? []).map(({ loader }) => path.basename(loader));
     console.log(chalk.green("Start adapt dependencies:"));
     if (adaptEnginesArray.length) {
       console.log(chalk.cyan("  Engines:"), adaptEnginesArray.join(' '));

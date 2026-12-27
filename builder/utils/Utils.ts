@@ -54,10 +54,6 @@ function loadPackageJson(path: string) {
   return fs.pathExistsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')) : null;
 }
 
-function createResolveMatcher(id: string) {
-  return new RegExp(`(^|[/\\\\])${path.basename(id, path.extname(id))}(?=([/\\\\.]|$))`);
-}
-
 /**
  * Escapes Glob special characters in a string.
  * @param {string} string - The string to be escaped.
@@ -75,6 +71,5 @@ export {
   getOutputDir,
   normalizePath,
   loadPackageJson,
-  createResolveMatcher,
   escapeGlob,
 };
