@@ -1,0 +1,151 @@
+README.md
+  s_f149fb5636aedb::t_6b50372ebf0af7 35-39
+adapter/bundle/API.ts
+  s_f149fb5636aedb::t_6d36d578c4f41b 10,17,20,28-29,35
+adapter/bundle/BundleInfo.ts
+  s_f149fb5636aedb::t_14f4fc61562518 4
+adapter/cli.ts
+  s_f149fb5636aedb::t_c2196b45078cc5 58
+adapter/src/common/global/PlatformAdapter.ts
+  s_f149fb5636aedb::t_b0cd639042e6e7 18,22
+adapter/src/platforms/alipay/minigame/engine/AudioLoader.ts
+  s_f149fb5636aedb::t_4676d762f967cc 1-9
+adapter/src/platforms/alipay/minigame/engine/BinomialLLCTranscoder.ts
+  s_f149fb5636aedb::t_831feb90f7eab1 1-18
+adapter/src/platforms/alipay/minigame/engine/BinomialLLCWorkerCode.ts
+  s_f149fb5636aedb::t_f504d2be815ed5 1-24
+adapter/src/platforms/alipay/minigame/engine/FontLoader.ts
+  s_f149fb5636aedb::t_120513a0af4194 1-93
+adapter/src/platforms/alipay/minigame/engine/KTX2Loader.ts
+  s_f149fb5636aedb::t_861a7f89e21e5d 1-23
+adapter/src/platforms/alipay/minigame/engine/PhysXPhysics.ts
+  s_f149fb5636aedb::t_34ad7af4f7f9de 1-31
+adapter/src/platforms/alipay/minigame/engine/ResourceManager.ts
+  s_f149fb5636aedb::t_dd3ab6611af786 1-13
+adapter/src/platforms/alipay/minigame/engine/SourceFontLoader.ts
+  s_f149fb5636aedb::t_d51b892d7e9a26 1-22
+adapter/src/platforms/alipay/minigame/engine/TextUtils.ts
+  s_f149fb5636aedb::t_01efaaf0648852 1-95
+adapter/src/platforms/alipay/minigame/engine/TextureDecoder.ts
+  s_f149fb5636aedb::t_7a54e0262e616b 1-48
+adapter/src/platforms/alipay/minigame/engine/WebCanvas.ts
+  s_f149fb5636aedb::t_664ae0a795d59c 1-16
+adapter/src/platforms/alipay/minigame/polyfill/AudioContext.ts
+  s_f149fb5636aedb::t_d577163ff27262 1-124
+adapter/src/platforms/alipay/minigame/polyfill/Canvas.ts
+  s_f149fb5636aedb::t_d0dc47c1b67b26 9-12
+adapter/src/platforms/alipay/minigame/polyfill/Image.ts
+  s_f149fb5636aedb::t_0630a4d7d715e4 5-8
+adapter/src/platforms/alipay/minigame/polyfill/Performance.ts
+  s_f149fb5636aedb::t_e50d55cd5b1328 5-21,23
+adapter/src/platforms/alipay/minigame/polyfill/WebSocket.ts
+  s_f149fb5636aedb::t_f71cc669305e73 61
+adapter/src/platforms/alipay/minigame/polyfill/Window.ts
+  s_f149fb5636aedb::t_eaa693339c11b7 8,23,27-28,31,33-34,37,39-40,42,44,46,48,50
+adapter/src/platforms/alipay/minigame/polyfill/WindowProperties.ts
+  s_f149fb5636aedb::t_9836c2968ee7af 1,3-5
+adapter/src/platforms/alipay/minigame/polyfill/XMLHttpRequest.ts
+  s_f149fb5636aedb::t_60386ce5b2391f 2-3,22-27,100,102-103,106-112,119,146-147,149,152,157-175,200,210-212
+adapter/src/platforms/alipay/minigame/polyfill/events/PointerEvent.ts
+  s_f149fb5636aedb::t_083d4610ab6cd4 38-50
+adapter/src/platforms/alipay/minigame/polyfill/events/TouchEvent.ts
+  s_f149fb5636aedb::t_705a3c4686a2e3 1-29
+adapter/src/platforms/alipay/minigame/polyfill/events/index.ts
+  s_f149fb5636aedb::t_4bc850a27fe0f8 1-2
+adapter/src/platforms/alipay/minigame/polyfill/index.ts
+  s_f149fb5636aedb::t_f3be981c455528 8-10
+adapter/src/platforms/kuaishou/minigame/engine/AudioLoader.ts
+  s_f149fb5636aedb::t_06f6ef2b18bf39 1-9
+adapter/src/platforms/kuaishou/minigame/engine/BinomialLLCTranscoder.ts
+  s_f149fb5636aedb::t_a2f568fb62487d 1-18
+adapter/src/platforms/kuaishou/minigame/engine/BinomialLLCWorkerCode.ts
+  s_f149fb5636aedb::t_583578946990c7 1-24
+adapter/src/platforms/kuaishou/minigame/engine/FontLoader.ts
+  s_f149fb5636aedb::t_04111f5e8468bc 1-80
+adapter/src/platforms/kuaishou/minigame/engine/KTX2Loader.ts
+  s_f149fb5636aedb::t_2d3e192ab86821 1-23
+adapter/src/platforms/kuaishou/minigame/engine/PhysXPhysics.ts
+  s_f149fb5636aedb::t_b03d2f973e1a60 1-31
+adapter/src/platforms/kuaishou/minigame/engine/ResourceManager.ts
+  s_f149fb5636aedb::t_d13c001371e6e4 1-13
+adapter/src/platforms/kuaishou/minigame/engine/SourceFontLoader.ts
+  s_f149fb5636aedb::t_cd3bc79dbfd6d6 1-22
+adapter/src/platforms/kuaishou/minigame/engine/TextUtils.ts
+  s_f149fb5636aedb::t_e91d06f7abdedc 1-95
+adapter/src/platforms/kuaishou/minigame/engine/TextureDecoder.ts
+  s_f149fb5636aedb::t_61cd5497773003 1-48
+adapter/src/platforms/kuaishou/minigame/engine/WebCanvas.ts
+  s_f149fb5636aedb::t_bade6949585d68 1-16
+adapter/src/platforms/kuaishou/minigame/polyfill/Audio.ts
+  s_f149fb5636aedb::t_8e0d85746a96fa 1-114
+adapter/src/platforms/kuaishou/minigame/polyfill/AudioContext.ts
+  s_f149fb5636aedb::t_060f34a168a41e 1-83
+adapter/src/platforms/kuaishou/minigame/polyfill/Canvas.ts
+  s_f149fb5636aedb::t_8e42cc9e42d60f 1-44
+adapter/src/platforms/kuaishou/minigame/polyfill/Document.ts
+  s_f149fb5636aedb::t_b8da54da50feb8 1-86
+adapter/src/platforms/kuaishou/minigame/polyfill/HTMLElement.ts
+  s_f149fb5636aedb::t_f0ca248c171e90 1-12
+adapter/src/platforms/kuaishou/minigame/polyfill/Image.ts
+  s_f149fb5636aedb::t_91210bf7d68d2a 1-14
+adapter/src/platforms/kuaishou/minigame/polyfill/Navigator.ts
+  s_f149fb5636aedb::t_cc81becb0738be 1-69
+adapter/src/platforms/kuaishou/minigame/polyfill/OffscreenCanvas.ts
+  s_f149fb5636aedb::t_d7a679a1bdbe09 1-5
+adapter/src/platforms/kuaishou/minigame/polyfill/Performance.ts
+  s_f149fb5636aedb::t_bb4c904e4aeae4 1-33
+adapter/src/platforms/kuaishou/minigame/polyfill/WebSocket.ts
+  s_f149fb5636aedb::t_ab8bc5c748ad82 1-90
+adapter/src/platforms/kuaishou/minigame/polyfill/Window.ts
+  s_f149fb5636aedb::t_71678e75ad4787 1-69
+adapter/src/platforms/kuaishou/minigame/polyfill/WindowProperties.ts
+  s_f149fb5636aedb::t_2076313a3dee43 1-7
+adapter/src/platforms/kuaishou/minigame/polyfill/XMLHttpRequest.ts
+  s_f149fb5636aedb::t_e0057819038f5f 1-216
+adapter/src/platforms/kuaishou/minigame/polyfill/events/PointerEvent.ts
+  s_f149fb5636aedb::t_87ce13b92f0232 1-42
+adapter/src/platforms/kuaishou/minigame/polyfill/events/TouchEvent.ts
+  s_f149fb5636aedb::t_805c26bc5c7d8c 1-21
+adapter/src/platforms/kuaishou/minigame/polyfill/events/index.ts
+  s_f149fb5636aedb::t_89a28bcd2e566d 1
+adapter/src/platforms/kuaishou/minigame/polyfill/index.ts
+  s_f149fb5636aedb::t_68bfd7496cfc9f 1-39
+adapter/tests/KuaishouAlipayPolyfill.test.ts
+  s_f149fb5636aedb::t_4abd6151b0261d 1-493
+adapter/tests/ResourceManager.test.ts
+  s_f149fb5636aedb::t_c1c5925a09a237 6
+builder/build/BuildSettings.ts
+  s_f149fb5636aedb::t_fa8ad2c122554d 3
+builder/cli.ts
+  s_f149fb5636aedb::t_a33118532eabe1 43
+builder/config/platform.json
+  s_f149fb5636aedb::t_216ed4273bb5ce 24-45,53
+conformance/lib/alipay.mjs
+  s_f149fb5636aedb::t_e04d56eac6fe39 7-24
+conformance/lib/assets.mjs
+  s_f149fb5636aedb::t_4fae9eea8ed959 249
+conformance/lib/kuaishou.mjs
+  s_f149fb5636aedb::t_eb8e15a84d2f6f 1-22
+conformance/project/cases/engine.ts
+  s_f149fb5636aedb::t_7bb7e756e5b7ec 26,478,482
+conformance/project/harness.ts
+  s_f149fb5636aedb::t_6383711c01ec98 2,10,27,69-73,75,78-79,130-136,188,282,366-367
+conformance/run.mjs
+  s_f149fb5636aedb::t_06fd7467272547 7,14,33,250-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4b9b8b4c081501b6131ee654dacba85dcaef28ff",
+  "prompts": {},
+  "sessions": {
+    "s_f149fb5636aedb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26ffb-dc2d-7a73-9e9a-e75f19a6fef5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "詹应威 <zhanyingwei@U-Y35FJPVH-2230.local>"
+    }
+  }
+}
