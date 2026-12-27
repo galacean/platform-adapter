@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import WechatXHR from '../src/platforms/wechat/minigame/polyfill/XMLHttpRequest';
+import TiktokXHR from '../src/platforms/tiktok/minigame/polyfill/XMLHttpRequest';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe.each([
+  ['wx', WechatXHR],
+  ['tt', TiktokXHR]
+] as const)('%s mini-game XHR', (api, XHR) => {
+  function setup() {
+    const abort = vi.fn(() => calls[0].fail({ errMsg: 'request:fail abort' }));
+    const calls = [];
+    vi.stubGlobal(api, {
+      request(options) { calls.push(options); return { abort }; },
+      getFileSystemManager: () => ({ readFile(options) { calls.push(options); } })
+    });
+    const xhr = new XHR();
+    xhr.open('GET', 'https://example.com/texture');
+    xhr.onload = vi.fn();
+    xhr.onabort = vi.fn();
+    xhr.onerror = vi.fn();
+    xhr.ontimeout = vi.fn();
+    xhr.onloadend = vi.fn();
+    return { xhr, calls, abort };
+  }
+
+  it('cancels the task once and ignores stale callbacks after reuse', () => {
+    const { xhr, calls, abort } = setup();
+    xhr.send();
+    xhr.abort();
+    xhr.abort();
+    expect(abort).toHaveBeenCalledOnce();
+    expect(xhr.onabort).toHaveBeenCalledOnce();
+    xhr.open('GET', 'https://example.com/next');
+    xhr.send();
+    calls[0].success({ data: 'late' });
+    calls[1].success({ data: 'new' });
+    expect(xhr.response).toBe('new');
+    expect(xhr.onload).toHaveBeenCalledOnce();
+    expect(xhr.onloadend).toHaveBeenCalledTimes(2);
+    expect(xhr.onerror).not.toHaveBeenCalled();
+  });
+
+  it('forwards timeout and settles once if the platform ignores it', () => {
+    vi.useFakeTimers();
+    const { xhr, calls, abort } = setup();
+    xhr.timeout = 20;
+    xhr.send();
+    expect(calls[0].timeout).toBe(20);
+    vi.advanceTimersByTime(20);
+    calls[0].success({ data: 'late' });
+    expect(abort).toHaveBeenCalledOnce();
+    expect(xhr.ontimeout).toHaveBeenCalledOnce();
+    expect(xhr.onabort).not.toHaveBeenCalled();
+    expect(xhr.onload).not.toHaveBeenCalled();
+    expect(xhr.onloadend).toHaveBeenCalledOnce();
+  });
+
+  it('clears the fallback timer on native timeout', () => {
+    vi.useFakeTimers();
+    const { xhr, calls, abort } = setup();
+    xhr.timeout = 20;
+    xhr.send();
+    calls[0].fail({ errMsg: 'request:fail timeout' });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(xhr.ontimeout).toHaveBeenCalledOnce();
+    expect(abort).not.toHaveBeenCalled();
+  });
+
+  it('keeps local binary data without a responseText copy', () => {
+    const { xhr, calls } = setup();
+    const data = new ArrayBuffer(1024);
+    xhr.open('GET', 'public/model.bin');
+    xhr.responseType = 'arraybuffer';
+    xhr.send();
+    calls[0].success({ data });
+    expect(xhr.response).toBe(data);
+    expect(xhr.responseText).toBe('');
+  });
+});
+
+it('shares a Basis attempt, propagates failure and retries without a worker pool', async () => {
+  const basis = vi.fn().mockRejectedValueOnce(new Error('invalid WASM'))
+    .mockResolvedValue({ initializeBasis() {}, KTX2File: Object });
+  const code = (file: string) => fs.readFileSync('adapter/src/common/minigame/engine/' + file + '.ts', 'utf8');
+  // Overrides patch existing prototypes in the engine bundle.
+  class AbstractTranscoder {}
+  class BinomialLLCTranscoder extends AbstractTranscoder {
+    declare init: () => Promise<void>;
+    declare destroy: () => void;
+  }
+  vm.runInNewContext([
+    code('BinomialLLCWorkerCode'), 'var init = _init();',
+    code('AbstractTranscoder'), code('BinomialLLCTranscoder')
+  ].join('\n'), { window: { BASIS: basis }, AbstractTranscoder, BinomialLLCTranscoder });
+  const transcoder = new BinomialLLCTranscoder();
+  const first = transcoder.init();
+  expect(transcoder.init()).toBe(first);
+  await expect(first).rejects.toThrow('invalid WASM');
+  await transcoder.init();
+  expect(basis).toHaveBeenCalledTimes(2);
+  expect(() => transcoder.destroy()).not.toThrow();
+});
