@@ -50,6 +50,10 @@ export default class MiniGameXMLHttpRequest {
     return { header, dataType, responseType };
   }
 
+  protected isTimeout(error: any, message: string) {
+    return /\b(?:timeout|timed out)\b/i.test(message);
+  }
+
   open(method: string, url: string) {
     if (this.pending) this.finish(this.pending, true);
     this.method = method;
@@ -93,26 +97,38 @@ export default class MiniGameXMLHttpRequest {
     this.pending = request;
 
     const success = (res: any) => {
+      if (this.pending !== request) return;
+      request.task = undefined;
+      this.status = res.statusCode ?? res.status ?? 200;
+      this.responseHeaders = res.header || res.headers || {};
+      // Handlers may abort or replace this request at either state.
+      this.changeState(MiniGameXMLHttpRequest.HEADERS_RECEIVED);
+      if (this.pending !== request) return;
+      this.changeState(MiniGameXMLHttpRequest.LOADING);
       if (!this.finish(request)) return;
+
       let body = res.data;
       if (json && typeof body === 'string') {
-        try { body = JSON.parse(body); } catch { /* Preserve unparseable text. */ }
+        try {
+          body = JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
+        } catch {
+          body = null;
+        }
       } else if (!json && typeof body !== 'string' && !(body instanceof ArrayBuffer)) {
         body = JSON.stringify(body);
       }
-      this.status = res.statusCode ?? res.status ?? 200;
-      this.responseHeaders = res.header || res.headers || {};
-      this.changeState(MiniGameXMLHttpRequest.HEADERS_RECEIVED);
-      this.changeState(MiniGameXMLHttpRequest.LOADING);
       this.response = responseType === 'blob' ? new Blob([body], { type: 'image/png' }) : body;
       this.responseText = binary ? '' : body;
       this.changeState(MiniGameXMLHttpRequest.DONE);
       this.onload?.();
       this.onloadend?.();
     };
+    const inline = isDataURL(url);
+    const remote = !inline && !this.isLocalPath(url);
     const fail = (error: any) => {
       const message = error?.errorMessage || error?.errMsg || error?.message || String(error);
-      const type = /timeout|timed out/i.test(message) ? 'timeout' : /abort/i.test(message) ? 'abort' : 'error';
+      // Only abort() initiates cancellation. Platform errors can contain arbitrary file paths.
+      const type = remote && this.isTimeout(error, message) ? 'timeout' : 'error';
       this.fail(request, type, false, message);
     };
 
@@ -121,10 +137,10 @@ export default class MiniGameXMLHttpRequest {
     const timed = timeout > 0 && Number.isFinite(timeout);
     if (timed) request.timer = setTimeout(() => this.fail(request, 'timeout', true), timeout);
     try {
-      if (isDataURL(url)) {
+      if (inline) {
         const bytes = decodeDataURL(url);
         success({ data: binary ? bytes.buffer : new TextDecoder().decode(bytes) });
-      } else if (this.isLocalPath(url)) {
+      } else if (!remote) {
         this.api.getFileSystemManager().readFile({
           filePath: url, ...(!binary && { encoding: 'utf8' }), success, fail
         });
@@ -143,6 +159,8 @@ export default class MiniGameXMLHttpRequest {
 
   private fail(request: PendingRequest, type: 'abort' | 'timeout' | 'error', cancel: boolean, message?: string) {
     if (!this.finish(request, cancel)) return;
+    this.status = 0;
+    this.responseHeaders = {};
     this.changeState(MiniGameXMLHttpRequest.DONE);
     if (type === 'error') this.onerror?.(message);
     else if (type === 'timeout') this.ontimeout?.();
