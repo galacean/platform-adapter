@@ -8,7 +8,8 @@ interface PendingRequest {
 }
 
 export default class MiniGameXMLHttpRequest {
-  static UNSEND = 0;
+  static UNSENT = 0;
+  static UNSEND = MiniGameXMLHttpRequest.UNSENT;
   static OPENED = 1;
   static HEADERS_RECEIVED = 2;
   static LOADING = 3;
@@ -59,14 +60,24 @@ export default class MiniGameXMLHttpRequest {
     this.method = method;
     this.url = url;
     this.headers = { 'content-type': 'application/x-www-form-urlencoded' };
-    this.responseHeaders = {};
-    this.response = this.responseText = null;
-    this.status = 0;
+    this.resetResponse();
     this.changeState(MiniGameXMLHttpRequest.OPENED);
   }
 
   abort() {
+    // open() replaces headers, even if an abort handler's new data URL already finished.
+    const headers = this.headers;
     if (this.pending) this.fail(this.pending, 'abort', true);
+    if (this.headers === headers && this.readyState === MiniGameXMLHttpRequest.DONE) {
+      this.readyState = MiniGameXMLHttpRequest.UNSENT;
+      this.resetResponse();
+    }
+  }
+
+  private resetResponse() {
+    this.responseHeaders = {};
+    this.response = this.responseText = null;
+    this.status = 0;
   }
 
   getAllResponseHeaders() {
@@ -159,8 +170,7 @@ export default class MiniGameXMLHttpRequest {
 
   private fail(request: PendingRequest, type: 'abort' | 'timeout' | 'error', cancel: boolean, message?: string) {
     if (!this.finish(request, cancel)) return;
-    this.status = 0;
-    this.responseHeaders = {};
+    this.resetResponse();
     this.changeState(MiniGameXMLHttpRequest.DONE);
     if (type === 'error') this.onerror?.(message);
     else if (type === 'timeout') this.ontimeout?.();

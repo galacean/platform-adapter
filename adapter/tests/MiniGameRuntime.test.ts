@@ -37,11 +37,16 @@ describe.each([
 
   it('cancels the task once and ignores stale callbacks after reuse', () => {
     const { xhr, calls, abort } = setup();
+    const states: number[] = [];
+    xhr.onreadystatechange = () => states.push(xhr.readyState);
+    xhr.onabort.mockImplementation(xhr.onreadystatechange);
+    xhr.onloadend.mockImplementation(xhr.onreadystatechange);
     xhr.send();
     xhr.abort();
     xhr.abort();
     expect(abort).toHaveBeenCalledOnce();
-    expect(xhr.onabort).toHaveBeenCalledOnce();
+    expect(states).toEqual([4, 4, 4]);
+    expect(xhr.readyState).toBe(0);
     xhr.open('GET', 'https://example.com/next');
     xhr.send();
     calls[0].success({ data: 'late' });
@@ -50,6 +55,22 @@ describe.each([
     expect(xhr.onload).toHaveBeenCalledOnce();
     expect(xhr.onloadend).toHaveBeenCalledTimes(2);
     expect(xhr.onerror).not.toHaveBeenCalled();
+  });
+
+  it('preserves a request completed inside onabort and silently resets it on a later abort', () => {
+    const { xhr } = setup();
+    xhr.abort();
+    expect(xhr.readyState).toBe(XHR.OPENED);
+    xhr.onabort = () => {
+      xhr.open('GET', 'data:text/plain,new');
+      xhr.send();
+    };
+    xhr.send();
+    xhr.abort();
+    expect(xhr).toMatchObject({ readyState: 4, status: 200, response: 'new' });
+    xhr.abort();
+    expect(xhr).toMatchObject({ readyState: 0, status: 0, response: null, responseText: null });
+    expect(xhr.onloadend).toHaveBeenCalledTimes(2);
   });
 
   it('forwards timeout and settles once if the platform ignores it', () => {
@@ -62,6 +83,7 @@ describe.each([
     calls[0].success({ data: 'late' });
     expect(abort).toHaveBeenCalledOnce();
     expect(xhr.ontimeout).toHaveBeenCalledOnce();
+    expect(xhr.readyState).toBe(XHR.DONE);
     expect(xhr.onabort).not.toHaveBeenCalled();
     expect(xhr.onload).not.toHaveBeenCalled();
     expect(xhr.onloadend).toHaveBeenCalledOnce();
