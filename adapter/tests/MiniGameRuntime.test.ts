@@ -72,7 +72,7 @@ describe.each([
     const { xhr, calls, abort } = setup();
     xhr.timeout = 20;
     xhr.send();
-    calls[0].fail({ errMsg: 'request:fail timeout' });
+    calls[0].fail(api === 'my' ? { error: 13, errorMessage: '请求超时' } : { errMsg: 'request:fail timeout' });
     expect(vi.getTimerCount()).toBe(0);
     expect(xhr.ontimeout).toHaveBeenCalledOnce();
     expect(abort).not.toHaveBeenCalled();

@@ -17,6 +17,27 @@ function buildPlatformPolyfill(platform: 'kuaishou' | 'alipay'): string {
   }
 }
 
+function verifyPointers(adapter: any, handlers: Record<string, Array<(e: any) => void>>) {
+  const events = [];
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave']) {
+    adapter.canvas.addEventListener(type, (e) => events.push([e.type, e.pointerId, e.button, e.buttons]));
+  }
+  const first = { identifier: 11, clientX: 10, clientY: 20 };
+  const second = { identifier: 12, clientX: 12, clientY: 22 };
+  const send = (name: string, changedTouches, touches) => {
+    for (const cb of handlers[name]) cb({ changedTouches, touches });
+  };
+  send('start', [first, second], [first, second]);
+  send('move', [second], [first, second]);
+  send('end', [first], [second]);
+  send('cancel', [second], []);
+  expect(events).toEqual([
+    ['pointerdown', 11, 0, 1], ['pointerdown', 12, 0, 1], ['pointermove', 12, -1, 1],
+    ['pointerup', 11, 0, 0], ['pointerleave', 11, -1, 0],
+    ['pointercancel', 12, -1, 0], ['pointerleave', 12, -1, 0]
+  ]);
+}
+
 describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
   it('runs Kuaishou polyfill.js cleanly with ks.* (without wx)', async () => {
     const code = buildPlatformPolyfill('kuaishou');
@@ -188,21 +209,7 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
       req.send();
     });
 
-    // Dispatch PointerEvent (Kuaishou matches WeChat/TikTok events/index.ts importing PointerEvent)
-    const dispatched: string[] = [];
-    adapter.document.addEventListener('pointerdown', (e: any) => dispatched.push(e.type));
-    adapter.document.addEventListener('pointermove', (e: any) => dispatched.push(e.type));
-    adapter.document.addEventListener('pointerup', (e: any) => dispatched.push(e.type));
-    for (const cb of touchHandlers.start ?? []) {
-      cb({ touches: [{ identifier: 1, pageX: 10, pageY: 20, clientX: 10, clientY: 20 }], changedTouches: [{ identifier: 1, pageX: 10, pageY: 20, clientX: 10, clientY: 20 }], timeStamp: 1 });
-    }
-    for (const cb of touchHandlers.move ?? []) {
-      cb({ touches: [{ identifier: 1, pageX: 12, pageY: 22, clientX: 12, clientY: 22 }], changedTouches: [{ identifier: 1, pageX: 12, pageY: 22, clientX: 12, clientY: 22 }], timeStamp: 2 });
-    }
-    for (const cb of touchHandlers.end ?? []) {
-      cb({ touches: [], changedTouches: [{ identifier: 1, pageX: 12, pageY: 22, clientX: 12, clientY: 22 }], timeStamp: 3 });
-    }
-    expect(dispatched).toEqual(['pointerdown', 'pointermove', 'pointerup']);
+    verifyPointers(adapter, touchHandlers);
   });
 
   it('runs Alipay polyfill.js cleanly with my.* (without GameGlobal or wx)', async () => {
@@ -430,15 +437,10 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(gain3.gain.value).toBe(0.35);
     await expect(ctx3.decodeAudioData(new ArrayBuffer(4))).rejects.toThrow(/not supported/i);
 
-    // Dispatch TouchEvent & PointerEvent
     const events: string[] = [];
     adapter.document.addEventListener('touchstart', (e: any) => events.push(e.type));
-    adapter.document.addEventListener('pointerdown', (e: any) => events.push(e.type));
-    for (const cb of touchHandlers.start ?? []) {
-      cb({ touches: [{ identifier: 1, pageX: 5, pageY: 5, clientX: 5, clientY: 5 }], changedTouches: [{ identifier: 1, pageX: 5, pageY: 5, clientX: 5, clientY: 5 }], timeStamp: 2 });
-    }
-    expect(events).toContain('touchstart');
-    expect(events).toContain('pointerdown');
+    verifyPointers(adapter, touchHandlers);
+    expect(events).toEqual(['touchstart']);
 
     // FontLoader my.loadFont & my.loadFontFace fallback
     const fontSrc = fs.readFileSync(path.resolve('adapter/src/platforms/alipay/minigame/engine/FontLoader.ts'), 'utf8');
