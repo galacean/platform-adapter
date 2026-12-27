@@ -99,8 +99,7 @@ export const platformApiCases: Case[] = [
     async run(ctx) {
       const OffscreenCanvas = web(ctx, "OffscreenCanvas");
       const canvas = new OffscreenCanvas(8, 8);
-      canvas.width = 8;
-      canvas.height = 8;
+      assert(canvas.width === 8 && canvas.height === 8, `offscreen size ${canvas.width}x${canvas.height}`);
       const context = canvas.getContext("2d");
       context.fillStyle = "#00ff00";
       context.fillRect(0, 0, 8, 8);

@@ -130,7 +130,9 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(adapter.window.navigator.userAgent).toContain('KuaishouMiniGame');
     expect(adapter.window.navigator.userAgent).not.toContain('MicroMessenger');
     expect(typeof adapter.performance.now()).toBe('number');
-    expect(new adapter.window.OffscreenCanvas(64, 64).getContext()).toBeTruthy();
+    const canvas = new adapter.window.OffscreenCanvas(64, 32);
+    expect([canvas.width, canvas.height]).toEqual([64, 32]);
+    expect(canvas.getContext()).toBeTruthy();
 
     adapter.window.localStorage.setItem('k', 'v1');
     expect(adapter.window.localStorage.getItem('k')).toBe('v1');
@@ -333,6 +335,12 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(adapter.window.devicePixelRatio).toBe(2.5);
     expect(typeof adapter.performance.now()).toBe('number');
 
+    const audio = adapter.document.createElement('audio');
+    expect(audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')).toBe('probably');
+    expect(audio.canPlayType('audio/mpeg')).toBe('probably');
+    expect(audio.canPlayType('text/plain')).toBe('');
+    expect(audio.canPlayType('')).toBe('');
+
     adapter.window.localStorage.setItem('score', 99);
     expect(adapter.window.localStorage.getItem('score')).toBe(99);
     expect(adapter.window.localStorage.length).toBe(1);
@@ -350,6 +358,7 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
           expect(req.status).toBe(201);
           expect(req.getResponseHeader('x-test')).toBe('alipay');
           expect(requestCalls[0].headers['x-custom']).toBe('1');
+          expect(requestCalls[0].dataType).toBe('text');
           resolve();
         } catch (err) {
           reject(err);

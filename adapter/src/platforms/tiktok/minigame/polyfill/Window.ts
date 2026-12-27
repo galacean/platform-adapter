@@ -7,7 +7,7 @@ import Image from './Image';
 import Audio from './Audio';
 import AudioContext from './AudioContext';
 import HTMLElement from './HTMLElement';
-import OffscreenCanvas from './OffscreenCanvas';
+import OffscreenCanvas from '../../../../common/minigame/OffscreenCanvas';
 import './Performance';
 
 import platformAdapter from '../../../../common/global/PlatformAdapter';

@@ -85,17 +85,6 @@ export default class Audio extends HTMLAudioElement {
     Audio._innerAudioContext.get(this).pause();
   }
 
-  canPlayType(mediaType = '') {
-    if (typeof mediaType !== 'string') {
-      return '';
-    }
-
-    if (mediaType.indexOf('audio/mpeg') > -1 || mediaType.indexOf('audio/mp4')) {
-      return 'probably';
-    }
-    return '';
-  }
-
   cloneNode() {
     const newAudio = new Audio();
     newAudio.loop = Audio._innerAudioContext.get(this).loop;

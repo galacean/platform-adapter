@@ -20,7 +20,8 @@ import {
   StaticCollider,
   SystemInfo,
   TextRenderer,
-  Texture2D
+  Texture2D,
+  TextureFormat
 } from "@galacean/engine";
 import { probe as dependencyProbe } from "conformance-dep";
 import { assert, Case, Context, globalRoot } from "../harness";
@@ -279,10 +280,21 @@ export const engineOverrideCases: Case[] = [
     id: "texture2d-binary",
     category: "engine-override",
     title: "Galacean 二进制纹理（GLCN Texture2D）",
-    covers: "Texture2DDecoder.decode; WeChat: override that declares the image type of the blob",
+    covers: "Texture2DDecoder.decode with a PNG image",
     async run(ctx) {
       const texture = await load<Texture2D>(ctx.engine, `${ctx.local}/red.tex.bin`, AssetType.Texture);
       await expectTextureColor(ctx, texture, RED, 8, "binary texture");
+    }
+  },
+  {
+    id: "texture2d-binary-hdr",
+    category: "engine-override",
+    title: "Galacean 二进制 HDR 纹理",
+    covers: "Texture2DDecoder.decode with half-float HDR pixels",
+    async run(ctx) {
+      const texture = await load<Texture2D>(ctx.engine, `${ctx.local}/hdr.tex.bin`, AssetType.Texture);
+      assert(texture.format === TextureFormat.R16G16B16A16_SFloat, `expected RGBA16F, got ${texture.format}`);
+      await expectTextureColor(ctx, texture, RED, 8, "binary HDR texture");
     }
   },
   {
