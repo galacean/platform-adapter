@@ -26,11 +26,14 @@ function getSingleEngineBundle(bundleName: string, platform: Platform, app: AppT
   }
 
   const scriptsPath = path.join(rootDir, `src/platforms/${platform}/${app}/engine`);
-  const scripts = getScriptsFromPath(scriptsPath);
+  const dirs = app === 'minigame' && fs.existsSync(scriptsPath)
+    ? [path.join(rootDir, 'src/common/minigame/engine'), scriptsPath]
+    : [scriptsPath];
+  const scripts = dirs.flatMap(dir => getScriptsFromPath(dir).map(file => path.join(dir, file)));
   const packageName = `@galacean/${bundleName}`;
   const uniqueBundleInfo: string[] = [];
   for (const script of scripts) {
-    const source = fs.readFileSync(normalizePath(path.join(scriptsPath, script)), { encoding: 'utf-8' });
+    const source = fs.readFileSync(normalizePath(script), { encoding: 'utf-8' });
     // Every override names the Engine package it patches, so the rebuild plugin can require
     // that each override given to this bundle is actually found in it.
     const target = source.match(matchAdapterTarget)?.[1];
