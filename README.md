@@ -55,6 +55,8 @@ Before using the CLI, ensure that you have installed the engine dependencies of 
 - `--dependency`: The dependency entries of third npm packages, e.g. `@tweenjs/tween.js`.
 - `--platform`: Specify the platform to build, e.g. `wechat`. Default to `all` will build all platforms.
 - `--app`: Specify the app to build, e.g. `minigame` and `miniprogram`. The default `all` builds only the apps supported by each platform.
+  Engine and dependency paths are preserved under the output directory. For a shared dependency,
+  set `--root` to a common parent and pass its relative path, for example `--dependency common/dep.js`.
   When building all platforms or multiple apps, JavaScript bundles go to `<output>/dist/<platform>/<app>/`.
   Use `--platform wechat --app minigame` to write just the WeChat mini-game bundles directly to `<output>`.
 - `--sourcemap`: Enable sourcemap generation. Default to `false`.

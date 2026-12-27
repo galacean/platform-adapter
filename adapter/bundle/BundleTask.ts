@@ -110,22 +110,36 @@ export default class BundleTaskFactory {
     const separate = platform === 'all' || targets.length > 1;
     const base = getOutputDir(output);
     const tasks: BundleTask[] = [];
+    const outputs = new Set<string>();
+    const wasmCopies = new Map<string, string>();
     for (const { platform, app } of targets) {
       const dir = separate ? path.join(base, 'dist', platform, app) : base;
-      if (settings.polyfill) {
-        tasks.push(new BundleTask('PlatformAdapter', getPolyfillBundle(platform, app, dir)));
-      }
+      const reserve = (file: string) => {
+        const relative = path.relative(dir, file);
+        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+          throw new Error('Engine and dependency paths must stay under --root. Use a common parent for shared inputs.');
+        }
+        if (outputs.has(file)) throw new Error(`Duplicate output: ${file}`);
+        outputs.add(file);
+      };
+      const add = (type: BundleTaskType, bundles: BundleInfo[]) => {
+        for (const bundle of bundles) reserve(bundle.output.file!);
+        if (bundles.length) tasks.push(new BundleTask(type, bundles));
+      };
+      if (settings.polyfill) add('PlatformAdapter', [getPolyfillBundle(platform, app, dir)]);
+      add('Engine', (settings.engine ?? []).map(file => getEngineBundle(file, platform, app, root, dir)));
+      add('Engine', (settings.jsWASMLoader ?? []).map(file => getJSWASMLoaderBundle(file, platform, app, root, dir)));
+      add('Dependency', (settings.dependency ?? []).map(file => getDependencyBundle(file, platform, app, root, dir)));
       for (const wasm of settings.wasm ?? []) {
-        const destination = separate ? dir : path.join(base, platform, app);
-        fs.mkdirSync(destination, { recursive: true });
-        fs.copyFileSync(wasm, path.join(destination, path.basename(wasm)));
+        const file = path.join(separate ? dir : path.join(base, platform, app), path.basename(wasm));
+        reserve(file);
+        wasmCopies.set(file, wasm);
       }
-      const engines = (settings.engine ?? []).map(file => getEngineBundle(file, platform, app, root, dir));
-      const loaders = (settings.jsWASMLoader ?? []).map(file => getJSWASMLoaderBundle(file, platform, app, root, dir));
-      const dependencies = (settings.dependency ?? []).map(file => getDependencyBundle(file, platform, app, root, dir));
-      if (engines.length) tasks.push(new BundleTask('Engine', engines));
-      if (loaders.length) tasks.push(new BundleTask('Engine', loaders));
-      if (dependencies.length) tasks.push(new BundleTask('Dependency', dependencies));
+    }
+    // Validate every destination before writing any part of the build.
+    for (const [file, wasm] of wasmCopies) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.copyFileSync(wasm, file);
     }
     return tasks;
   }
