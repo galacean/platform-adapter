@@ -1,4 +1,6 @@
 import { Blob } from '../../../../common/polyfill/Blob';
+import TextDecoder from '../../../../common/polyfill/TextDecoder';
+import { decodeDataURL, isDataURL } from '../../../../common/polyfill/utils/DataURL';
 
 type ResponseType = 'text' | 'arraybuffer';
 type DataType = 'json' | string;
@@ -17,6 +19,12 @@ export default class XMLHttpRequest {
   private static readonly _requestTask = new WeakMap();
 
   static _isLocalPath(path) {
+    if (typeof path !== 'string') {
+      return false;
+    }
+    if (/^https?:\/\/(usr|resource)\//i.test(path) || /^apfile:\/\//i.test(path)) {
+      return true;
+    }
     return !/^(http|https|ftp|wxfile):\/\/.*/i.test(path);
   }
 
@@ -89,18 +97,26 @@ export default class XMLHttpRequest {
       if (responseType as string === 'json') {
         dataType = 'json';
         responseType = 'text';
-      } else if (responseType as string === 'arraybuffer') {
+      } else if (responseType as string === 'arraybuffer' || responseType as string === 'blob') {
         dataType = 'arraybuffer';
+      } else if (dataType === 'string') {
+        dataType = 'text';
       }
 
-      const success = ({ data, statusCode, header }) => {
+      const success = (res: any) => {
+        let data = res ? res.data : undefined;
+        const statusCode = res
+          ? (res.statusCode !== undefined ? res.statusCode : (res.status !== undefined ? res.status : 200))
+          : 200;
+        const header = (res && (res.header || res.headers)) || {};
+
         if (typeof data !== 'string' && !(data instanceof ArrayBuffer) && dataType !== 'json') {
           try {
             data = JSON.stringify(data);
           } catch (e) { }
         }
 
-        this.status = statusCode ?? 200;
+        this.status = statusCode;
         XMLHttpRequest._responseHeader.set(this, header);
         this._triggerEvent('loadstart');
         this._changeReadyState(XMLHttpRequest.HEADERS_RECEIVED);
@@ -127,15 +143,35 @@ export default class XMLHttpRequest {
         this._triggerEvent('loadend');
       };
 
-      const fail = ({ errorMessage }) => {
+      const fail = (err: any) => {
+        const msg = (err && (err.errorMessage || err.errMsg || err.message)) || (typeof err === 'string' ? err : '');
         // TODO 规范错误
-        if (errorMessage.indexOf('abort') !== -1) {
+        if (msg.indexOf('abort') !== -1) {
           this._triggerEvent('abort');
         } else {
-          this._triggerEvent('error', errorMessage);
+          this._triggerEvent('error', msg);
         }
         this._triggerEvent('loadend');
       };
+
+      if (isDataURL(url)) {
+        try {
+          const bytes = decodeDataURL(url);
+          let body: any = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+          if (responseType as string !== 'arraybuffer' && responseType as string !== 'blob') {
+            body = new TextDecoder().decode(bytes);
+            if (dataType === 'json') {
+              try {
+                body = JSON.parse(body);
+              } catch (e) { }
+            }
+          }
+          success({ data: body, statusCode: 200, header: {} });
+        } catch (e) {
+          fail({ errorMessage: String(e) });
+        }
+        return;
+      }
 
       const relative = XMLHttpRequest._isLocalPath(url);
       if (relative) {
@@ -161,7 +197,7 @@ export default class XMLHttpRequest {
         fs.readFile(options);
         return;
       } else {
-        my.request({
+        const requestTask = my.request({
           data,
           url: url,
           method: XMLHttpRequest._method.get(this),
@@ -171,6 +207,9 @@ export default class XMLHttpRequest {
           success: success,
           fail: fail
         });
+        if (requestTask) {
+          XMLHttpRequest._requestTask.set(this, requestTask);
+        }
       }
     }
   }

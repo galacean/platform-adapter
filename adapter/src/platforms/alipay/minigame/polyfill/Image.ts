@@ -2,7 +2,10 @@ import { HTMLImageElement } from "../../../../common/polyfill/HTMLImageElement";
 
 export default function Image() {
   const image = my.createImage();
-  image.__proto__.__proto__ = new HTMLImageElement();
+  const nativeProto = Object.getPrototypeOf(image);
+  if (nativeProto && nativeProto !== Object.prototype && !(image instanceof HTMLImageElement)) {
+    Object.setPrototypeOf(nativeProto, new HTMLImageElement());
+  }
 
   Object.assign(image, {
     addEventListener(event: string, cb: () => {}) {

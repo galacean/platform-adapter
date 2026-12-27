@@ -4,14 +4,14 @@
 //
 //   node conformance/run.mjs wechat            # WeChat DevTools simulator
 //   node conformance/run.mjs tiktok            # 抖音开发者工具 simulator
-//   node conformance/run.mjs alipay            # Alipay: stops with the reason, the adapter cannot build it yet
+//   node conformance/run.mjs alipay --build-only   # Alipay or kuaishou: import the output into DevTools manually
 //   node conformance/run.mjs wechat --device   # real device: prints a preview QR code to scan
 //
 // Options: --engine <version>  --appid <id>  --host <LAN address for --device>  --timeout <seconds>
 //          --dev (unminified build)  --build-only  --keep-open  --no-adapter-build
 //
 // The AppID comes from --appid, the platform's environment variable (WECHAT_APPID, DOUYIN_APPID,
-// ALIPAY_APPID) or conformance/.local.json ({ "wechat": { "appid": "…" } }); otherwise the platform's
+// ALIPAY_APPID, KUAISHOU_APPID) or conformance/.local.json ({ "wechat": { "appid": "…" } }); otherwise the platform's
 // tourist AppID is used. WeChat's CLI refuses the tourist AppID: import the printed directory into
 // DevTools once (AppID: 测试号) and later runs attach to it; `--device` on WeChat needs an own AppID.
 //
@@ -30,7 +30,7 @@ import { findRejectedSyntax } from "./lib/syntax.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
-const PLATFORMS = ["wechat", "tiktok", "alipay"];
+const PLATFORMS = ["wechat", "tiktok", "alipay", "kuaishou"];
 /** Main package limit of WeChat and Douyin mini-games. */
 const MAIN_PACKAGE_LIMIT = 4 * 1024 * 1024;
 const SUBPACKAGES = [
@@ -247,6 +247,9 @@ async function main() {
   }
   if (!PLATFORMS.includes(args.platform)) throw new Error(`Unsupported platform '${args.platform}'. Supported: ${PLATFORMS.join(", ")}`);
   const platform = (await import(`./lib/${args.platform}.mjs`)).default;
+  if (platform.buildOnly && !args.buildOnly) {
+    throw new Error(`Use ${platform.name} --build-only and import the output in DevTools. Automatic launch is unavailable.`);
+  }
   const target = args.device ? "device" : "simulator";
 
   const engine = args.engine ?? sh("npm", ["view", "@galacean/engine@alpha", "version"]).trim();

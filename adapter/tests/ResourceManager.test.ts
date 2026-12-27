@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-describe.each([['wechat', 'wx'], ['tiktok', 'tt']])('%s subpackage hook', (platform, api) => {
+describe.each([['wechat', 'wx'], ['tiktok', 'tt'], ['alipay', 'my'], ['kuaishou', 'ks']])('%s subpackage hook', (platform, api) => {
   function setup() {
     const loadSubpackage = vi.fn();
     const manager = {} as { _loadSubpackage(name: string, ready: () => void, fail: (error: Error) => void): void };

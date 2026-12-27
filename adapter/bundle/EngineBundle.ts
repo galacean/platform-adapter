@@ -89,9 +89,6 @@ export function getEngineBundle(dependency: string, platform: Platform, app: App
   let bundles: BundleInfo[] = [];
   if (platform === 'all') {
     for (const platform of platforms) {
-      if (platform === 'alipay') {
-        continue;
-      }
       bundles.push(getSingleEngineBundle(
         bundleName,
         platform as Platform,
@@ -101,9 +98,6 @@ export function getEngineBundle(dependency: string, platform: Platform, app: App
       ));
     }
   } else {
-    if (platform === 'alipay') {
-      return bundles;
-    }
     bundles.push(getSingleEngineBundle(
       bundleName,
       platform,
@@ -126,15 +120,9 @@ export function getWasmOutputs(wasm: string, platform: Platform, app: AppType, p
   const outputs = [];
   if (platform === 'all') {
     for (const platform of platforms) {
-      if (platform === 'alipay') {
-        continue;
-      }
       outputs.push(normalizePath(path.join(getOutputDir(outputDir), `dist/${platform}/${app}`)));
     }
   } else {
-    if (platform === 'alipay') {
-      return outputs;
-    }
     outputs.push(normalizePath(path.join(getOutputDir(outputDir), `${platform}/${app}`)));
   }
   return outputs.filter(item => item != null);
@@ -179,9 +167,6 @@ export function getJSWASMLoaderBundle(loader: string, platform: Platform, app: A
   let bundles: BundleInfo[] = [];
   if (platform === 'all') {
     for (const platform of platforms) {
-      if (platform === 'alipay') {
-        continue;
-      }
       bundles.push(getSingleJSWASMLoaderBundle(
         bundleName,
         platform as Platform,
@@ -191,9 +176,6 @@ export function getJSWASMLoaderBundle(loader: string, platform: Platform, app: A
       ));
     }
   } else {
-    if (platform === 'alipay') {
-      return bundles;
-    }
     bundles.push(getSingleJSWASMLoaderBundle(
       bundleName,
       platform,

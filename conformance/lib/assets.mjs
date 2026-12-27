@@ -246,7 +246,7 @@ export async function writeAssets(projectDir) {
   // Each subpackage entry records that it ran, so a case can tell whether DevTools compiled it.
   // `public/conf-sub` mirrors the Editor export layout; `conf-sub-top` sits at the project root.
   const marker = (name) =>
-    `GameGlobal.__conformanceSubpackages = (GameGlobal.__conformanceSubpackages || []).concat(${JSON.stringify(name)});\n`;
+    `(function(g){g.__conformanceSubpackages=(g.__conformanceSubpackages||[]).concat(${JSON.stringify(name)});})(typeof GameGlobal!=="undefined"?GameGlobal:globalThis);\n`;
   writeFileSync(path.join(sub, "game.js"), marker("conf-sub"));
   const top = path.join(projectDir, "conf-sub-top");
   mkdirSync(top, { recursive: true });

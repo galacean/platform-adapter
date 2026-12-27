@@ -15,10 +15,11 @@ declare global {
   // Platform api bundles
   const wx: any;         // Wechat
   const tt: any;         // Tiktok
+  const ks: any;         // Kuaishou
   const my: any;         // Alipay
 
   // Platform global vars
-  const GameGlobal: any; // Wechat, Tiktok
+  const GameGlobal: any; // Wechat, Tiktok, Kuaishou
   const globalThis: any; // Alipay
 }
 

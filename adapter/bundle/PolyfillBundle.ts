@@ -42,9 +42,6 @@ export function getPolyfillBundle(bundleName, platform: Platform, app: AppType, 
   let bundles: BundleInfo[] = [];
   if (platform === 'all') {
     for (const platform of platforms) {
-      if (platform === 'alipay') {
-        continue;
-      }
       bundles.push(getPlatformPolyfillBundle(
         bundleName,
         platform as Platform,
@@ -54,9 +51,6 @@ export function getPolyfillBundle(bundleName, platform: Platform, app: AppType, 
       ));
     }
   } else {
-    if (platform === 'alipay') {
-      return bundles;
-    }
     bundles.push(getPlatformPolyfillBundle(
       bundleName,
       platform as Platform,

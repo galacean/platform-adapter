@@ -47,9 +47,6 @@ export function getDependencyBundle(dependency: string, platform: Platform, app:
   let bundles: BundleInfo[] = [];
   if (platform === 'all') {
     for (const platform of platforms) {
-      if (platform === 'alipay') {
-        continue;
-      }
       bundles.push(getSingleDependencyBundle(
         bundleName,
         platform as Platform,

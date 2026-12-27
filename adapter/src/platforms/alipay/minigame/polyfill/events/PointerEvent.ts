@@ -35,8 +35,16 @@ function touchEventHandlerFactory(type: string) {
   }
 };
 
-my.onTouchStart(touchEventHandlerFactory('pointerdown'));
-my.onTouchMove(touchEventHandlerFactory('pointermove'));
-my.onTouchEnd(touchEventHandlerFactory('pointerup'));
-my.onTouchCancel(touchEventHandlerFactory('pointercancel'));
-my.onTouchCancel(touchEventHandlerFactory('pointerleave'));
+if (my.onTouchStart) {
+  my.onTouchStart(touchEventHandlerFactory('pointerdown'));
+}
+if (my.onTouchMove) {
+  my.onTouchMove(touchEventHandlerFactory('pointermove'));
+}
+if (my.onTouchEnd) {
+  my.onTouchEnd(touchEventHandlerFactory('pointerup'));
+}
+if (my.onTouchCancel) {
+  my.onTouchCancel(touchEventHandlerFactory('pointercancel'));
+  my.onTouchCancel(touchEventHandlerFactory('pointerleave'));
+}

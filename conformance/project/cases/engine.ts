@@ -23,9 +23,7 @@ import {
   Texture2D
 } from "@galacean/engine";
 import { probe as dependencyProbe } from "conformance-dep";
-import { assert, Case, Context } from "../harness";
-
-declare const GameGlobal: any;
+import { assert, Case, Context, globalRoot } from "../harness";
 import {
   AssetType,
   averageColor,
@@ -477,11 +475,11 @@ export const buildCases: Case[] = [
       const outcomes: string[] = [];
       for (const name of ["conf-sub", "conf-sub-top"]) {
         const loaded = await loadSubpackage(ctx, name);
-        const ran = ((GameGlobal as any).__conformanceSubpackages ?? []).includes(name);
+        const ran = ((globalRoot as any).__conformanceSubpackages ?? []).includes(name);
         outcomes.push(`${name}: ${loaded}, entry ${ran ? "ran" : "did not run"}`);
       }
       // DevTools only: what the simulator inserted for these subpackages (its loader and the entry scripts).
-      const g = GameGlobal as any;
+      const g = globalRoot as any;
       let inserted = "";
       try {
         const head = g.__$ownerHead ?? g.document?.head;

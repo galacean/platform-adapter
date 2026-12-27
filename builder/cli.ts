@@ -40,7 +40,7 @@ export function parseArgs() {
       alias: 'p',
       type: 'string',
       default: 'wechat',
-      describe: 'Build target platform. Default to wechat.\n微信: wechat'
+      describe: 'Build target platform. Default to wechat.\n微信: wechat\n抖音: tiktok\n快手: kuaishou\n支付宝: alipay'
     },
     app: {
       type: 'string',

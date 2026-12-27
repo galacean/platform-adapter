@@ -1,7 +1,7 @@
 import { OutputOptions } from 'rollup';
 
 export type BundleType = 'GalaceanEngine' | 'Adapter' | 'Dependency';
-export type Platform = 'alipay' | 'wechat' | 'tiktok' | 'all';
+export type Platform = 'alipay' | 'wechat' | 'tiktok' | 'kuaishou' | 'all';
 export type AppType = 'miniprogram' | 'minigame' | 'all';
 export const AppDefination: AppType[] = ['miniprogram', 'minigame'];
 

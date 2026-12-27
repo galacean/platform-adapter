@@ -32,6 +32,11 @@ Before using the CLI, ensure that you have installed the engine dependencies of 
     npx project-builder --project . --entry game.ts -o dist --platform wechat --app minigame
     ```
 
+  For Alipay and Kuaishou mini-games, use `--app minigame` with `--platform alipay` or
+  `--platform kuaishou` in both tools. Include `game.json` and the platform project file
+  (`mini.project.json` for Alipay, `project.config.json` for Kuaishou). Verify WebGL 2 on
+  an Alipay device since the simulator may only expose WebGL 1.
+
   Not all params need to option. Use the `--help` option to view the available commands and options.
 
   [CLI Description](#CLI)

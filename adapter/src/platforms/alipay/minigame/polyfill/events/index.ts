@@ -1,1 +1,2 @@
-import './PointerEvent'
+import './PointerEvent';
+import './TouchEvent';
