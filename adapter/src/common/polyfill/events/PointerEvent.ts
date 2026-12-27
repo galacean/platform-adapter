@@ -8,6 +8,7 @@ export default class PointerEvent extends Event {
   stopPropagation = noop;
   timeStamp: number;
 
+  button: number;
   buttons: number;
   which: number;
   pageX: number;
