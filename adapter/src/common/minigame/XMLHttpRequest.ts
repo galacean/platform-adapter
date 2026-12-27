@@ -86,16 +86,18 @@ export default class MiniGameXMLHttpRequest {
 
     const { url, responseType, timeout } = this;
     const binary = responseType === 'arraybuffer' || responseType === 'blob';
-    const dataType = responseType === 'json' ? 'json' : this.dataType;
+    const json = responseType === 'json' || this.dataType === 'json';
+    // Request raw text so the same decoder handles network, local and data URLs exactly once.
+    const dataType = json ? 'string' : this.dataType;
     const request: PendingRequest = {};
     this.pending = request;
 
     const success = (res: any) => {
       if (!this.finish(request)) return;
       let body = res.data;
-      if (dataType === 'json' && typeof body === 'string') {
+      if (json && typeof body === 'string') {
         try { body = JSON.parse(body); } catch { /* Preserve unparseable text. */ }
-      } else if (dataType !== 'json' && typeof body !== 'string' && !(body instanceof ArrayBuffer)) {
+      } else if (!json && typeof body !== 'string' && !(body instanceof ArrayBuffer)) {
         body = JSON.stringify(body);
       }
       this.status = res.statusCode ?? res.status ?? 200;

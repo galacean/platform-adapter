@@ -77,6 +77,15 @@ describe.each([
     expect(abort).not.toHaveBeenCalled();
   });
 
+  it.each(['123', 'false', '{"id":1}', { id: '123' }])('decodes remote JSON %j exactly once', (value) => {
+    const { xhr, calls } = setup();
+    xhr.responseType = 'json';
+    xhr.send();
+    const body = JSON.stringify(value);
+    calls[0].success({ data: calls[0].dataType === 'json' ? JSON.parse(body) : body });
+    expect(xhr.response).toEqual(value);
+  });
+
   it('keeps local binary data without a responseText copy', () => {
     const { xhr, calls } = setup();
     const data = new ArrayBuffer(1024);
