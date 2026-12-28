@@ -27,6 +27,7 @@ export function getEngineBundle(file: string, platform: Platform, app: AppType, 
   }
 
   const scriptsPath = path.join(rootDir, `src/platforms/${platform}/${app}/engine`);
+  // A platform override replaces the entire common class override, including all its members.
   const dirs = app === 'minigame' && fs.existsSync(scriptsPath)
     ? [path.join(rootDir, 'src/common/minigame/engine'), scriptsPath]
     : [scriptsPath];
