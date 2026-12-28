@@ -46,8 +46,6 @@ export default {
   name: "tiktok",
   label: "抖音小游戏",
   api: "tt",
-  /** The Editor export loads the wasm subpackage with `wx.loadSubpackage` on Douyin too (Douyin defines `wx`). */
-  entryApi: "wx",
   webGLMode: 0,
   appidEnv: "DOUYIN_APPID",
   /** Douyin's tourist AppID: the IDE opens it and previews it from an open project window. */

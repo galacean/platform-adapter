@@ -1,6 +1,6 @@
 // Match the Editor export: WASM files are available only after the subpackage loads.
 export function gameEntry(platform) {
-  return `${platform.entryApi ?? platform.api}.loadSubpackage({
+  return `${platform.api}.loadSubpackage({
   name: "wasm",
   success: function () {
     require("./entry");

@@ -1,12 +1,21 @@
 import vm from "node:vm";
 import { expect, it, vi } from "vitest";
+import alipay from "./alipay.mjs";
 import { gameEntry } from "./entry.mjs";
+import kuaishou from "./kuaishou.mjs";
+import tiktok from "./tiktok.mjs";
+import wechat from "./wechat.mjs";
 
-it.each(["success", "fail"])("starts the game only on WASM subpackage success (%s)", (result) => {
+const cases = Object.entries({ wx: wechat, tt: tiktok, my: alipay, ks: kuaishou }).flatMap(([api, platform]) =>
+  ["success", "fail"].map((result) => ({ api, platform, result }))
+);
+
+it.each(cases)("$api starts the game only on WASM subpackage success ($result)", ({ api, platform, result }) => {
   const loadSubpackage = vi.fn();
   const require = vi.fn();
   const error = vi.fn();
-  vm.runInNewContext(gameEntry({ api: "ks" }), { ks: { loadSubpackage }, require, console: { error } });
+  vm.runInNewContext(gameEntry(platform), { [api]: { loadSubpackage }, require, console: { error } });
+  expect(loadSubpackage).toHaveBeenCalledOnce();
   const [request] = loadSubpackage.mock.calls[0];
   expect(request.name).toBe("wasm");
   expect(require).not.toHaveBeenCalled();
