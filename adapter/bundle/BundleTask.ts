@@ -110,20 +110,20 @@ export default class BundleTaskFactory {
     const separate = platform === 'all' || targets.length > 1;
     const base = getOutputDir(output);
     const tasks: BundleTask[] = [];
-    const outputs = new Set<string>();
+    const inputsByOutput = new Map<string, string>();
     const wasmCopies = new Map<string, string>();
     for (const { platform, app } of targets) {
       const dir = separate ? path.join(base, 'dist', platform, app) : base;
-      const reserve = (file: string) => {
+      const reserve = (file: string, input: string) => {
         const relative = path.relative(dir, file);
         if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
           throw new Error('Engine and dependency paths must stay under --root. Use a common parent for shared inputs.');
         }
-        if (outputs.has(file)) throw new Error(`Duplicate output: ${file}`);
-        outputs.add(file);
+        if (inputsByOutput.has(file)) throw new Error(`Duplicate output: ${file}`);
+        inputsByOutput.set(file, input);
       };
       const add = (type: BundleTaskType, bundles: BundleInfo[]) => {
-        for (const bundle of bundles) reserve(bundle.output.file!);
+        for (const bundle of bundles) reserve(bundle.output.file!, bundle.entry);
         if (bundles.length) tasks.push(new BundleTask(type, bundles));
       };
       if (settings.polyfill) add('PlatformAdapter', [getPolyfillBundle(platform, app, dir)]);
@@ -132,11 +132,18 @@ export default class BundleTaskFactory {
       add('Dependency', (settings.dependency ?? []).map(file => getDependencyBundle(file, platform, app, root, dir)));
       for (const wasm of settings.wasm ?? []) {
         const file = path.join(separate ? dir : path.join(base, platform, app), path.basename(wasm));
-        reserve(file);
+        reserve(file, wasm);
         wasmCopies.set(file, wasm);
       }
     }
-    // Validate every destination before writing any part of the build.
+    // Only an explicit output may replace inputs, as project-builder does with staged copies.
+    if (!output) {
+      for (const input of inputsByOutput.values()) {
+        if (inputsByOutput.has(path.resolve(input))) {
+          throw new Error(`Build would overwrite '${input}'. Specify a separate --output directory.`);
+        }
+      }
+    }
     for (const [file, wasm] of wasmCopies) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.copyFileSync(wasm, file);

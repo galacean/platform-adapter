@@ -5,41 +5,38 @@ Building the Galacean ecosystem to support adaption for mini-games, applets, and
 ## Usage
 
 ### CLI
-There are multiple CLI tools in this repository, including tools for adapting engine and building editor project:
-  - `platform-adapter`
-  - `project-builder`
 
-Before using the CLI, ensure that you have installed the engine dependencies of the supported version if needed, such as `@galacean/engine`.
+**Bundle the engine and polyfill** with `platform-adapter`. Install `@galacean/engine` and a matching
+`@galacean/platform-adapter` release that lists your platform in `npx platform-adapter --help`.
+Run this command from the project root to produce assets for an Alipay mini-game.
 
-- **Install Dependencies**
-  ```shell
-  npm install @galacean/platform-adapter
-  ```
+```shell
+npx platform-adapter --platform alipay --app minigame --polyfill \
+  --engine node_modules/@galacean/engine/dist/browser.js --output build/alipay
+```
 
-- **Run CLI**
+For PhysX, install the matching `@galacean/engine-physics-physx` package and include its engine bundle,
+loader and binary. When assembling the game, put the binary in the `public/wasmSubpackage` subpackage.
 
-  If you more like to use the CLI, you can run the following commands.
+```shell
+npx platform-adapter --platform alipay --app minigame --polyfill --output build/alipay \
+  --engine node_modules/@galacean/engine/dist/browser.js node_modules/@galacean/engine-physics-physx/dist/browser.js \
+  --jsWASMLoader node_modules/@galacean/engine-physics-physx/libs/physx.release.js \
+  --wasm node_modules/@galacean/engine-physics-physx/libs/physx.release.wasm
+```
 
-  - **Bundle the engine and polyfill**
+**Build an editor project** with `project-builder`. For an exported project, run `npm install` and
+`npm run release` in the extracted directory to use its subpackage and WASM settings.
+For a basic project, you can also invoke the builder directly.
 
-    ```shell
-    npx platform-adapter --p true --e @galacean/engine/dist/browser.js @galacean/engine-spine/dist/browser.js --w @galacean/engine-physics-physx/lib/physx.release.wasm --wasmLoader @galacean/engine-physics-physx/lib/physx.release.js --o ./dist
-    ```
+```shell
+npx project-builder --project . --entry game.ts -o dist --platform wechat --app minigame
+```
 
-  - **Build the editor project**
-
-    ```shell
-    npx project-builder --project . --entry game.ts -o dist --platform wechat --app minigame
-    ```
-
-  For Alipay and Kuaishou mini-games, use `--app minigame` with `--platform alipay` or
-  `--platform kuaishou` in both tools. Include `game.json` and the platform project file
-  (`mini.project.json` for Alipay, `project.config.json` for Kuaishou). Verify WebGL 2 on
-  an Alipay device since the simulator may only expose WebGL 1.
-
-  Not all params need to option. Use the `--help` option to view the available commands and options.
-
-  [CLI Description](#CLI)
+For Alipay and Kuaishou mini-games, use `--app minigame` with `--platform alipay` or
+`--platform kuaishou` in both tools. Include `game.json` and the platform project file
+(`mini.project.json` for Alipay, `project.config.json` for Kuaishou) in the game project.
+Verify WebGL 2 on an Alipay device since the simulator may only expose WebGL 1.
 
 <a id="CLI"></a>
 ### Description Of `CLI`
@@ -48,11 +45,13 @@ Before using the CLI, ensure that you have installed the engine dependencies of 
 
 - `--p`, `--polyfill`: Whether to bundle the polyfill, if using custom engine components, this option can be set to false.
 - `--e`, `--engine`: The engine modules to bundle, specified as a list of engine module file paths, use a blank space to separate each path. If array is empty, the engine will not be bundled.
-- `--w`, `--wasm`: The wasm file to be upload.
+- `--w`, `--wasm`: WASM binary paths relative to the working directory.
 - `--wl`, `--jsWASMLoader`: The wasm loader for the engine, use a blank space to separate each path. If array is empty, the jsWASMLoader will not be bundled.
 - `--r`, `--root`: The root directory of the build, if not specified, the current working directory will be used.
-- `--o`, `--output`: The output directory for the bundled files, if not specified, the bundled files will be placed in the same directory as the action.yaml.
-- `--dependency`: The dependency entries of third npm packages, e.g. `@tweenjs/tween.js`.
+- `--o`, `--output`: Defaults to the working directory. The CLI rejects a default output that would overwrite
+  a declared input. Use a separate directory for reusable inputs. Only select in-place output explicitly
+  (e.g. `--output .`) when working on disposable copies.
+- `--dependency`: Dependency entry files relative to `--root`.
 - `--platform`: Specify the platform to build, e.g. `wechat`. Default to `all` will build all platforms.
 - `--app`: Specify the app to build, e.g. `minigame` and `miniprogram`. The default `all` builds only the apps supported by each platform.
   Engine and dependency paths are preserved under the output directory. For a shared dependency,
@@ -62,7 +61,7 @@ Before using the CLI, ensure that you have installed the engine dependencies of 
 - `--sourcemap`: Enable sourcemap generation. Default to `false`.
 - `--minify`: Enable minify generation. Default to `false`.
 
-**Note**: The engine modules and jsWASMLoader should contains `@galacean/xxx/' as name, otherwise the build process will fail.
+Keep the `@galacean/<package>/` segment in engine paths so the adapter can select the correct overrides.
 
 #### project-builder
 
@@ -78,20 +77,17 @@ Before using the CLI, ensure that you have installed the engine dependencies of 
 - `--minify`: Enable minify generation. Default to `false`.
 - `--v`, `--visualizer`: Enable visualize build result. You can find them under the path of $project/.trash and remove them safely. Default to `false`.
 
-### Output
+### Standalone PhysX output
 
-#### platform-adapter
+The Alipay PhysX example produces these files before deployment.
 
-```shell
-dist/
-  - ${platformName}/ # Platform name, e.g. WeChat: wechat
-    - minigame/ # Mini-game platform
-      - galacean-js/ # Engine output
-        - engine.js
-        - ...
-      - polyfill.js # Platform-specific WebAPI
-    - miniprogram/ # Mini-program platform
-      - ...
+```text
+build/alipay/
+  polyfill.js
+  node_modules/@galacean/engine/dist/browser.js
+  node_modules/@galacean/engine-physics-physx/dist/browser.js
+  physx.release.js
+  alipay/minigame/physx.release.wasm
 ```
 
 ### Appendix

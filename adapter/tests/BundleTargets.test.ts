@@ -2,7 +2,25 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
+
+it('protects inputs before writing unless the caller explicitly selects in-place adaptation', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-input-'));
+  onTestFinished(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const source = 'export const win = window;';
+  const entry = path.join(cwd, 'dep.js');
+  fs.writeFileSync(entry, source);
+  fs.writeFileSync(path.join(cwd, 'test.wasm'), 'binary');
+  const run = (...args: string[]) => execFileSync(process.execPath, [
+    path.resolve('cli/adapter/build.js'), '--platform', 'kuaishou', '--dependency', './dep.js', ...args
+  ], { cwd, stdio: 'pipe' });
+
+  expect(() => run('--wasm', 'test.wasm')).toThrow(/--output/);
+  expect(fs.readFileSync(entry, 'utf8')).toBe(source);
+  expect(fs.existsSync(path.join(cwd, 'kuaishou'))).toBe(false);
+  run('--output', '.');
+  expect(fs.readFileSync(entry, 'utf8')).toContain('GameGlobal.platformAdapter.window');
+});
 
 it('emits only supported targets and gives each app its own output', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-targets-'));
