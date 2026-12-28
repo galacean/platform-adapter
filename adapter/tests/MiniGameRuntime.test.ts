@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import AlipayXHR from '../src/platforms/alipay/minigame/polyfill/XMLHttpRequest';
 import KuaishouXHR from '../src/platforms/kuaishou/minigame/polyfill/XMLHttpRequest';
 import EventTarget from '../src/common/polyfill/EventTarget';
+import { URL } from '../src/common/polyfill/URL';
 import WechatXHR from '../src/platforms/wechat/minigame/polyfill/XMLHttpRequest';
 import TiktokXHR from '../src/platforms/tiktok/minigame/polyfill/XMLHttpRequest';
 
@@ -167,6 +168,15 @@ describe.each([
     expect(xhr.response).toBe(data);
     expect(xhr.responseText).toBe('');
   });
+});
+
+it('resolves hosts without a path and keeps the query out of the authority', () => {
+  expect(new URL('https://api.example.com').href).toBe('https://api.example.com/');
+  const url = new URL('https://api.example.com?next=https://example.com/');
+  expect(url.host).toBe('api.example.com');
+  expect(url.href).toBe('https://api.example.com/?next=https://example.com/');
+  expect(new URL('data', 'https://api.example.com').href).toBe('https://api.example.com/data');
+  expect(new URL('data', 'file:///dir/game.js?next=/other/').href).toBe('file:///dir/data');
 });
 
 it('can dispatch on a mixed-in event target before any listener is registered', () => {

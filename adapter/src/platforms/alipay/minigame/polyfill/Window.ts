@@ -52,11 +52,7 @@ Object.assign(platformAdapter.window, {
       my.clearStorageSync();
     }
   },
-  location: {
-    href: 'game.js',
-    hostname: 'alipay.com',
-    reload() { }
-  },
+  location: { ...platformAdapter.window.location, hostname: 'alipay.com' },
   OffscreenCanvas: OffscreenCanvas,
   innerWidth: innerWidth,
   innerHeight: innerHeight,

@@ -44,10 +44,6 @@ Object.assign(platformAdapter.window, {
       (typeof ks !== "undefined" ? ks : wx).clearStorageSync();
     }
   },
-  location: {
-    href: 'game.js',
-    reload() { }
-  },
   OffscreenCanvas: OffscreenCanvas,
   innerWidth: innerWidth,
   innerHeight: innerHeight,

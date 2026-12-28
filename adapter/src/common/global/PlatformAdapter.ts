@@ -47,6 +47,8 @@ utils.cloneProperty(Object.getPrototypeOf(document), EventTarget.prototype);
 
 const window = {
   document: document,
+  // Browser dependencies parse location.href without a base URL during import.
+  location: { href: 'file:///game.js', reload() {} },
   FileReader: FileReader,
   HTMLImageElement: HTMLImageElement,
   HTMLCanvasElement: HTMLCanvasElement,

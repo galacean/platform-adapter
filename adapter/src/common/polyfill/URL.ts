@@ -2,6 +2,9 @@ import { btoa } from "./Base64";
 import { Blob } from "./Blob";
 import { URLSearchParams } from "./URLSearchParams";
 
+// Capture scheme, authority and path only. A query can itself contain a URL.
+const absoluteURL = /^([a-z][a-z\d+.-]*:)\/\/([^/?#]*)([^?]*)/i;
+
 export class URL {
   /**
    * fake createObject, use base64 instead
@@ -31,81 +34,40 @@ export class URL {
 
   // todo: 完善URL对象
   constructor(url: string, base = "") {
-    const resolvedURL = parseURL(url);
-    if (!resolvedURL) {
-      throw new TypeError(`Failed to construct 'URL': Invalid URL ${url}`);
-    }
-    let whereQuery = indexOfQueryString(url);
-    if (whereQuery > -1) {
-      const query = url.substring(whereQuery);
-      this.search = query;
-      this.searchParams = new URLSearchParams(query);
+    const absolute = absoluteURL.exec(url);
+    const resolved = absolute ?? absoluteURL.exec(base);
+    if (!resolved) {
+      throw new TypeError(`Failed to construct 'URL': Invalid URL ${url}${base ? ', base ' + base : ''}`);
     }
 
-    let protocol = resolvedURL[1];
-    let pathname = '';
-    let search = this.search;
+    const query = url.indexOf('?');
+    if (query >= 0) {
+      this.search = url.slice(query);
+      this.searchParams = new URLSearchParams(this.search);
+    }
 
-    // 没有解析到协议，则解析 base
-    if (!resolvedURL[1]) {
-      if (!base) {
-        throw new TypeError(`Failed to construct 'URL': Invalid URL ${url}`);
-      }
-      const resolvedBase = parseURL(base);
-      // 没有解析到协议，抛出异常
-      if (!resolvedBase || !resolvedBase[1]) {
-        throw new TypeError(`Failed to construct 'URL': Invalid URL ${url}, base ${base}`);
-      }
+    const [, protocol, host, path] = resolved;
+    // A bare origin has a root path, including when used as a base.
+    let pathname = path.startsWith('/') ? path : '/' + path;
+    if (!absolute) {
+      const relative = query < 0 ? url : url.slice(0, query);
+      pathname = relative.startsWith('/') ? relative : pathname.slice(0, pathname.lastIndexOf('/') + 1) + relative;
+    }
 
-      if (whereQuery > -1) {
-        pathname = url.substring(0, whereQuery);
-      } else {
-        pathname = url;
-      }
-
-      whereQuery = indexOfQueryString(resolvedBase[3]);
-      if (whereQuery > -1) {
-        resolvedBase[3] = resolvedBase[3].slice(0, whereQuery);
-      }
-
-      // 融合 url 和 base
-      if (!url.startsWith('/')) {
-        whereQuery = resolvedBase[3].lastIndexOf('/');
-        if (whereQuery > -1) {
-          pathname = resolvedBase[3].substring(0, whereQuery + 1) + pathname;
-        }
-      }
-      protocol = resolvedBase[1].split('//')[0];
-      if (protocol !== 'files:') {
-        this.origin = resolvedBase[1] + resolvedBase[2];
-        this.host = resolvedBase[2];
-      } else {
-        this.origin = "null";
-        this.host = "";
-      }
+    if (protocol === 'files:') {
+      this.origin = "null";
+      this.host = "";
+      if (absolute) pathname = host + pathname;
     } else {
-      whereQuery = resolvedURL[3].indexOf(search);
-      if (whereQuery > -1) {
-        pathname = resolvedURL[3].substring(0, whereQuery);
-      } else {
-        pathname = resolvedURL[3];
-      }
-      protocol = resolvedURL[1].split('//')[0];
-      if (protocol !== 'files:') {
-        this.origin = resolvedURL[1] + resolvedURL[2];
-        this.host = resolvedURL[2];
-      } else {
-        this.origin = "null";
-        this.host = "";
-        pathname = resolvedURL[2] + pathname;
-      }
+      this.origin = protocol + '//' + host;
+      this.host = host;
     }
     const hostAndPort = this.host.split(':');
     this.hostname = hostAndPort[0];
     this.port = hostAndPort.length > 1 ? hostAndPort[1] : "";
     this.pathname = normalizePath(pathname);
     this.protocol = protocol;
-    this.href = (this.origin && this.origin !== "null" ? this.origin : protocol + '//') + this.pathname + (search ?? '');
+    this.href = (this.origin && this.origin !== "null" ? this.origin : protocol + '//') + this.pathname + (this.search ?? '');
   }
 }
 
@@ -116,24 +78,6 @@ function _arrayBufferToBase64(buffer: ArrayBuffer) {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
-}
-
-/**
- * Parses the given URL string and returns its components.
- *
- * @param {string} url - The URL string to be parsed.
- * @returns {Array} An array in the format [url, protocol, host, path].
- * - `url`: The original, complete URL string.
- * - `protocol`: The protocol part of the URL (e.g., 'http', 'https', 'ftp', etc.).
- * - `host`: The host part of the URL (including the domain and optional port number).
- * - `path`: The path part of the URL (the section after the host and before any query parameters).
- */
-function parseURL(url: string): Array<string> {
-  return /(.+:\/\/)?([^\/]*)(\/.*)*/i.exec(url);
-}
-
-function indexOfQueryString(url: string): number {
-  return url.indexOf('?');
 }
 
 /**

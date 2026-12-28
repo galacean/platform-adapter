@@ -148,6 +148,7 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(GameGlobal.__isAdapterInjected).toBe(true);
     expect(GameGlobal.KSWebAssembly).toBe(fakeWasm);
     expect(adapter.window.devicePixelRatio).toBe(3);
+    expect(new adapter.URL(adapter.window.location.href).href).toBe('file:///game.js');
     expect(adapter.window.navigator.userAgent).toContain('KuaishouMiniGame');
     expect(adapter.window.navigator.userAgent).not.toContain('MicroMessenger');
     expect(typeof adapter.performance.now()).toBe('number');
@@ -340,6 +341,9 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(adapter.window.innerWidth).toBe(412);
     expect(adapter.window.innerHeight).toBe(915);
     expect(adapter.window.devicePixelRatio).toBe(2.5);
+    expect(new adapter.URL(adapter.window.location.href).href).toBe('file:///game.js');
+    expect(adapter.document.location).toBe(adapter.window.location);
+    expect(adapter.location.hostname).toBe('alipay.com');
     expect(typeof adapter.performance.now()).toBe('number');
 
     const audio = adapter.document.createElement('audio');

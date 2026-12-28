@@ -49,10 +49,6 @@ Object.assign(platformAdapter.window, {
       tt.clearStorageSync();
     }
   },
-  location: {
-    href: 'game.js',
-    reload() { }
-  },
   OffscreenCanvas: OffscreenCanvas,
   innerWidth: innerWidth,
   innerHeight: innerHeight,

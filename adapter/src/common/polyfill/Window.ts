@@ -20,7 +20,7 @@ export default interface Window {
   FileReader: typeof FileReader,
   HTMLElement,
   localStorage: {},
-  location: {},
+  location: { href: string; hostname?: string; reload(): void },
   Blob: typeof Blob,
   URL: typeof URL,
   URLSearchParams: typeof URLSearchParams,
