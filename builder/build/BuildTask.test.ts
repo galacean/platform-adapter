@@ -16,15 +16,15 @@ const project = () => {
   return { dir, write, read, build };
 };
 
-it('adapts regular dependencies and polyfill without --extraWASM', () => {
+it('bundles an installed dependency named like a Node builtin without --extraWASM', () => {
   const { dir, write, read, build } = project();
-  write('package.json', '{"dependencies":{"dep":"1"}}');
-  write('node_modules/dep/package.json', '{"name":"dep","main":"index.js"}');
-  write('node_modules/dep/index.js', 'export const win = window;');
-  write('game.ts', 'import "polyfill"; import { win } from "dep"; console.log(win);');
+  write('package.json', '{"dependencies":{"events":"1"}}');
+  write('node_modules/events/package.json', '{"name":"events","main":"index.js"}');
+  write('node_modules/events/index.js', 'export const win = window;');
+  write('game.ts', 'import "polyfill"; import { win } from "events"; console.log(win);');
   build();
-  expect(read('game.js')).toContain('./dependencies/dep/index.js');
-  expect(read('dependencies/dep/index.js')).toContain('platformAdapter');
+  expect(read('game.js')).toContain('./dependencies/events/index.js');
+  expect(read('dependencies/events/index.js')).toContain('platformAdapter');
   expect(read('polyfill.js')).toContain('platformAdapter');
   expect(fs.existsSync(path.join(dir, 'dist/public/wasmSubpackage'))).toBe(false);
 });

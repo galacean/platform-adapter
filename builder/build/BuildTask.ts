@@ -181,6 +181,7 @@ class BuildTask {
         platformModules(buildSettings, withEngineAliases(buildParams.dependencies)),
         resolve({
           browser: true,
+          preferBuiltins: false,
           extensions: ['.js', '.ts', '.mjs', '.cjs'],
           allowExportsFolderMapping: true,
         }),
