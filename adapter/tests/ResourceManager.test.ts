@@ -25,12 +25,13 @@ describe.each([['wechat', 'wx'], ['tiktok', 'tt'], ['alipay', 'my'], ['kuaishou'
     expect(ready).toHaveBeenCalledOnce();
   });
 
-  it('includes the package name and platform error in the rejection', () => {
+  const errorKeys = api === 'ks' ? ['errorMsg', 'errMsg', 'errorMessage'] : ['errMsg'];
+  it.each(errorKeys)('includes the package name and %s in the rejection', (key) => {
     const { manager, loadSubpackage } = setup();
     const ready = vi.fn();
     const fail = vi.fn();
     manager._loadSubpackage('levels', ready, fail);
-    loadSubpackage.mock.calls[0][0].fail({ errMsg: 'missing' });
+    loadSubpackage.mock.calls[0][0].fail({ [key]: 'missing' });
     expect(fail.mock.calls[0][0].message).toBe('load subpackage levels failed: missing');
     expect(ready).not.toHaveBeenCalled();
   });

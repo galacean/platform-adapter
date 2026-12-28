@@ -6,7 +6,7 @@ var ResourceManager = /*#__PURE__*/ (function () {
       name: name,
       success: onReady,
       fail: function (error) {
-        onError(new Error("load subpackage " + name + " failed: " + (error && (error.errMsg || error.errorMessage))));
+        onError(new Error("load subpackage " + name + " failed: " + (error && (error.errorMsg || error.errMsg || error.errorMessage))));
       }
     });
   };

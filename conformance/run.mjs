@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAssets } from "./lib/assets.mjs";
 import { incompleteRun } from "./lib/complete.mjs";
+import { gameEntry } from "./lib/entry.mjs";
 import { startCollector } from "./lib/collector.mjs";
 import { syncBuild } from "./lib/sync.mjs";
 import { findRejectedSyntax } from "./lib/syntax.mjs";
@@ -102,23 +103,7 @@ function prepareProject(work, engineVersion, platform) {
   }
   cpSync(path.join(here, "project"), project, { recursive: true });
 
-  // The Editor export's entry when the game has a wasm subpackage (MiniGamePackage.ts): load the
-  // subpackage, then start the game. A device cannot instantiate the wasm files before that.
-  writeFileSync(
-    path.join(project, "game.ts"),
-    `${platform.entryApi ?? platform.api}.loadSubpackage({
-  name: "wasm",
-  complete: function (res) {
-    console.log("load wasm complete");
-    require("./entry");
-  },
-  success: function (res) {},
-  fail: function (res) {
-    console.log("load wasm fail: " + res);
-  }
-});
-`
-  );
+  writeFileSync(path.join(project, "game.ts"), gameEntry(platform));
 
   const packageJson = {
     name: "conformance",
