@@ -33,5 +33,10 @@ export function resolveDependencyScript(dependencyDir: string, packageInfo: Pack
       throw new Error(`'${packageInfo.name}' declares umd but no bundle was found at ${UMD_BUNDLES.join(' or ')}.`);
     }
   }
-  return packageInfo.browser ?? packageInfo.main;
+  // A normal npm entry may need sibling files, browser mappings or conditional exports.
+  // Leave its complete graph to the project resolver instead of copying just the entry.
+  if (packageInfo.name.startsWith('@galacean/')) {
+    const entry = packageInfo.browser ?? packageInfo.main;
+    if (typeof entry === 'string') return entry;
+  }
 }

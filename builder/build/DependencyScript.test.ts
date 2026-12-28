@@ -38,9 +38,11 @@ describe('resolveDependencyScript', () => {
     expect(() => resolveDependencyScript(dir, { name: '@galacean/engine', version: '2.0.0', main: 'dist/main.js', umd: 'Galacean' })).toThrow(/dist\/browser\.js/);
   });
 
-  it('keeps browser, then main, for packages without umd', () => {
+  it('only uses legacy single-file entries for Galacean packages', () => {
     const dir = makePackage([]);
-    expect(resolveDependencyScript(dir, { name: 'lib', version: '1.0.0', main: 'index.js', browser: 'browser.js' })).toBe('browser.js');
-    expect(resolveDependencyScript(dir, { name: 'lib', version: '1.0.0', main: 'index.js' })).toBe('index.js');
+    const pkg = { name: '@galacean/lib', version: '1.0.0', main: 'index.js' };
+    expect(resolveDependencyScript(dir, { ...pkg, browser: 'browser.js' })).toBe('browser.js');
+    expect(resolveDependencyScript(dir, pkg)).toBe('index.js');
+    expect(resolveDependencyScript(dir, { ...pkg, name: 'lib' })).toBeUndefined();
   });
 });

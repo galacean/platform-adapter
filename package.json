@@ -24,7 +24,6 @@
     "postpublish": "git tag -a v$npm_package_version -m 'Publish version $npm_package_version' && git push origin v$npm_package_version"
   },
   "dependencies": {
-    "@rollup/plugin-alias": "^5.1.1",
     "@rollup/plugin-commonjs": "^28.0.3",
     "@rollup/plugin-node-resolve": "^15.3.0",
     "@rollup/plugin-swc": "^0.4.0",

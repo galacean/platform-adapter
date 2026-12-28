@@ -106,6 +106,12 @@ export default function injectGlobalVars(options: RollupInjectOptions): Plugin {
 
       // analyse scopes
       let scope = attachScopes(ast, 'scope');
+      // attachScopes tracks declarations and parameters, but not module imports.
+      for (const statement of ast.body) {
+        if (statement.type === 'ImportDeclaration') {
+          for (const specifier of statement.specifiers) scope.declarations[specifier.local.name] = true;
+        }
+      }
       const magicString = new MagicString(code);
 
       function handleReference(node, name, keypath) {
@@ -124,7 +130,8 @@ export default function injectGlobalVars(options: RollupInjectOptions): Plugin {
           if (modCfg.overwrite && !scope.contains(name)) {
             let { globalVarName, localName, localNamePostfix = '', overwrite } = modCfg;
             if (name !== keypath || overwrite || localName) {
-              magicString.overwrite(node.start, node.end, globalVarName + localName + localNamePostfix, {
+              const prefix = node.shorthand ? name + ': ' : '';
+              magicString.overwrite(node.start, node.end, prefix + globalVarName + localName + localNamePostfix, {
                 storeName: true,
               });
             }
@@ -136,6 +143,7 @@ export default function injectGlobalVars(options: RollupInjectOptions): Plugin {
 
       walk(ast, {
         enter(node: any, parent) {
+          if (node.type === 'ExportSpecifier') return this.skip();
           if (sourceMap) {
             magicString.addSourcemapLocation(node.start);
             magicString.addSourcemapLocation(node.end);

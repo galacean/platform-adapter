@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import { rollup, type Plugin } from 'rollup';
 import copy from 'rollup-plugin-copy';
-import alias from '@rollup/plugin-alias';
+import commonjs from '@rollup/plugin-commonjs';
 import resolve from '@rollup/plugin-node-resolve';
 import swc from '@rollup/plugin-swc';
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -16,7 +16,8 @@ import { rootDir } from '../cli.js';
 import Package from './Package.js';
 import rebuildDependency from '../plugins/plugin-rebuild-dependency.js';
 import { engineModules, resolveDependencyScript, withEngineAliases } from './DependencyScript.js';
-import { compileTarget, lowersBigIntLiterals } from '../../adapter/bundle/API.js';
+import { compileTarget, globalDefinition, lowersBigIntLiterals, refWebAPI } from '../../adapter/bundle/API.js';
+import { pluginReplaceWebAPI } from '../../adapter/plugins/plugin-replace-webapi.js';
 import { downlevelBigInt } from '../../adapter/plugins/plugin-downlevel-bigint.js';
 
 type BuildParams = {
@@ -25,7 +26,10 @@ type BuildParams = {
   dependencies: Array<{ find: string, replacement: string }>,
 }
 
-function platformModules({ project, wasm = [] }: BuildSettings): Plugin {
+const dependencyPath = 'dependencies';
+const npmModules = /\/node_modules\//;
+
+function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildParams['dependencies']): Plugin {
   // The adapter writes each loader to the output root, even when its source lives elsewhere.
   const modules = new Map<string, string>();
   for (const loader of ['polyfill.js', ...wasm.map(item => item.loader)]) {
@@ -38,6 +42,9 @@ function platformModules({ project, wasm = [] }: BuildSettings): Plugin {
     name: 'platform-modules',
     resolveId(source, importer) {
       if (!importer) return;
+      // Only the exact package entry is a prebuilt file. Resolve subpaths through package exports.
+      const bundle = bundles.find(entry => entry.find === source);
+      if (bundle) return { id: path.resolve(project, dependencyPath, bundle.replacement), external: 'relative' };
       const id = source.startsWith('.') ? path.resolve(path.dirname(importer), source) : source;
       const name = modules.get(id) ?? modules.get(id + '.js');
       if (!name) return;
@@ -58,16 +65,14 @@ function parseDependencies(modules: string): Package | null {
 }
 
 class BuildTask {
-  private _dependencyPath = 'dependencies';
   private _outputDependencyPath: string;
 
   constructor(private _buildSettings: BuildSettings) {
-    this._outputDependencyPath = normalizePath(path.join(_buildSettings.output!, this._dependencyPath));
+    this._outputDependencyPath = normalizePath(path.join(_buildSettings.output!, dependencyPath));
   }
 
   public async run(): Promise<void> {
     const buildSettings = this._buildSettings;
-    const dependencyPath = this._dependencyPath;
 
     if (fs.pathExistsSync(buildSettings.output)) {
       console.log(chalk.green(`Start clean output directory: ${buildSettings.output}`));
@@ -105,16 +110,13 @@ class BuildTask {
       }));
     }
 
-    let mappingDependencies: Array<{ find: string, replacement: string }> = [];
+    const mappingDependencies: BuildParams['dependencies'] = [];
     const packages = (buildSettings.dependencies ?? []).map(dir => ({ dir, info: parseDependencies(dir) }));
     const hasEngine = packages.some(({ info }) => info?.name === '@galacean/engine');
     for (const { dir, info } of packages) {
       if (!info || (hasEngine && engineModules.has(info.name))) continue;
       const dependencyScript = resolveDependencyScript(dir, info);
-      if (!dependencyScript) {
-        console.log(chalk.yellow(`No browser or main file found in '${dir}'`));
-        continue;
-      }
+      if (!dependencyScript) continue;
       const src = path.join(dir, dependencyScript);
       const dest = path.join(buildSettings.output!, dependencyPath, info.name);
       copyAssets.push({ src: escapeGlob(src), dest });
@@ -170,24 +172,19 @@ class BuildTask {
    */
   private async buildProject(buildParams: BuildParams): Promise<void> {
     const buildSettings = this._buildSettings;
-    const dependencyPath = this._dependencyPath;
     return rollup({
       input: buildParams.input,
+      // Keep linked npm packages under the same output layout as installed packages.
+      preserveSymlinks: true,
+      makeAbsoluteExternalsRelative: true,
       plugins: [
-        platformModules(buildSettings),
-        alias({
-          entries: withEngineAliases(buildParams.dependencies),
-          customResolver: function (id, importer) {
-            return {
-              id: normalizePath(getSubDirRelativePath(buildSettings.project!, importer) + path.join(dependencyPath, id)),
-              external: true
-            }
-          }
-        }),
+        platformModules(buildSettings, withEngineAliases(buildParams.dependencies)),
         resolve({
-          extensions: ['.js', '.ts'],
+          browser: true,
+          extensions: ['.js', '.ts', '.mjs', '.cjs'],
           allowExportsFolderMapping: true,
         }),
+        commonjs({ include: npmModules }),
         swc({
           swc: {
             swcrc: false,
@@ -201,6 +198,7 @@ class BuildTask {
             minify: !!buildSettings.minify
           },
         }),
+        pluginReplaceWebAPI(globalDefinition[buildSettings.platform], '.platformAdapter', '', refWebAPI, npmModules),
         lowersBigIntLiterals(buildSettings.platform) && downlevelBigInt(),
         copy({
           targets: buildParams.copyAssets
@@ -223,9 +221,11 @@ class BuildTask {
         format: 'es',
         sourcemap: !!buildSettings.sourcemap,
         preserveModules: true,
-        preserveModulesRoot: buildSettings.output,
+        preserveModulesRoot: buildSettings.project,
         esModule: true,
-        entryFileNames: '[name].js',
+        entryFileNames: ({ name }) => name.startsWith('node_modules/')
+          ? name.replaceAll('node_modules/', dependencyPath + '/') + '.js'
+          : '[name].js',
         chunkFileNames: '[name].js',
         exports: 'named',
         compact: !!buildSettings.minify,
@@ -247,7 +247,6 @@ class BuildTask {
     }
     const buildSettings = this._buildSettings;
     const outputDependencyPath = this._outputDependencyPath;
-    const dependencyPath = this._dependencyPath;
     const input = buildParams.dependencies.map(dependency => {
       const replacement = dependency.replacement;
       const inputFile = path.join(buildSettings.output!, dependencyPath, replacement);
@@ -301,9 +300,9 @@ class BuildTask {
    * @param buildParams Build parameters containing the dependencies to be adapted.
    */
   private async adaptDependencies(buildParams: BuildParams) {
-    const { _dependencyPath, _buildSettings } = this;
+    const { _buildSettings } = this;
     const toAdaptPath = ({ find, replacement }: { find: string, replacement: string }) =>
-      normalizePath(path.join(_dependencyPath, find, path.basename(replacement)));
+      normalizePath(path.join(dependencyPath, find, path.basename(replacement)));
     const adaptEnginesArray = buildParams.dependencies
       .filter(({ find }) => find.includes('@galacean'))
       .map(toAdaptPath);

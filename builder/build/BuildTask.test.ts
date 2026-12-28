@@ -29,6 +29,34 @@ it('adapts regular dependencies and polyfill without --extraWASM', () => {
   expect(fs.existsSync(path.join(dir, 'dist/public/wasmSubpackage'))).toBe(false);
 });
 
+it('resolves browser mappings and package subpaths before adapting dependencies', () => {
+  const { write, read, build } = project();
+  write('package.json', '{"dependencies":{"mapped":"1","store":"1","@galacean/example":"1"}}');
+  write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
+  write('node_modules/@galacean/example/browser.js', 'export const version = 1;');
+  write('node_modules/mapped/package.json', JSON.stringify({
+    name: 'mapped', main: 'index.js', browser: { './node.js': './web.js' }
+  }));
+  write('node_modules/mapped/index.js', 'export { win } from "./node.js";');
+  write('node_modules/mapped/web.js', `import { URL } from "./constants.js";
+    export { URL } from "./constants.js"; export const win = { window, URL };`);
+  write('node_modules/mapped/constants.js', 'export const URL = "local";');
+  write('node_modules/store/package.json', JSON.stringify({
+    name: 'store', main: 'index.js', exports: { './vanilla': './esm/store.js' }
+  }));
+  write('node_modules/store/index.js', 'throw new Error("unused root");');
+  write('node_modules/store/esm/store.js', 'export const store = 5;');
+  write('game.ts', 'import "./scripts/use";');
+  write('scripts/use.ts', `import { version } from "@galacean/example";
+    import { win } from "mapped"; import { store } from "store/vanilla"; console.log(version, win, store);`);
+  build();
+  expect(read('scripts/use.js')).toContain('../dependencies/@galacean/example/browser.js');
+  expect(read('scripts/use.js')).toContain('../dependencies/store/esm/store.js');
+  expect(read('dependencies/store/esm/store.js')).toContain('5');
+  expect(read('dependencies/mapped/web.js')).toContain('GameGlobal.platformAdapter.window');
+  expect(read('dependencies/mapped/web.js')).not.toContain('platformAdapter.URL');
+});
+
 it('only externalizes the platform modules and configured WASM loader', () => {
   const { write, read, build } = project();
   write('package.json', '{}');
