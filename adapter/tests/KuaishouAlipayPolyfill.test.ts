@@ -22,8 +22,8 @@ function verifyPointers(adapter: any, handlers: Record<string, Array<(e: any) =>
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave']) {
     adapter.canvas.addEventListener(type, (e) => events.push([e.type, e.pointerId, e.button, e.buttons]));
   }
-  const first = { identifier: 11, clientX: 10, clientY: 20 };
-  const second = { identifier: 12, clientX: 12, clientY: 22 };
+  const first = Object.freeze({ identifier: 11, clientX: 10, clientY: 20 });
+  const second = Object.freeze({ identifier: 12, clientX: 12, clientY: 22 });
   const send = (name: string, changedTouches, touches) => {
     for (const cb of handlers[name]) cb({ changedTouches, touches });
   };
@@ -210,7 +210,20 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
       req.send();
     });
 
+    const touches: TouchEvent[] = [];
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      adapter.canvas.addEventListener(type, (e) => touches.push(e));
+    }
     verifyPointers(adapter, touchHandlers);
+    for (const handlers of Object.values(touchHandlers)) expect(handlers).toHaveLength(1);
+    const ids = (list: TouchList) => Array.from(list, touch => {
+      expect(touch.target).toBe(adapter.canvas);
+      return touch.identifier;
+    });
+    expect(touches.map(e => [e.type, ids(e.touches), ids(e.changedTouches)])).toEqual([
+      ['touchstart', [11, 12], [11, 12]], ['touchmove', [11, 12], [12]],
+      ['touchend', [12], [11]], ['touchcancel', [], [12]]
+    ]);
   });
 
   it('runs Alipay polyfill.js cleanly with my.* (without GameGlobal or wx)', async () => {

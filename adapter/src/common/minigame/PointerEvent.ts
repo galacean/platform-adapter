@@ -18,8 +18,9 @@ function dispatch(type: string, touch: Touch, timeStamp: number) {
   platformAdapter.document.dispatchEvent(event);
 }
 
-function handler(type: string) {
-  return ({ changedTouches, touches, timeStamp }: TouchEvent) => {
+export default function bindPointerEvents(api: any, dispatchTouch?: (type: string, event: TouchEvent) => void) {
+  const handler = (type: string, touchType: string) => (event: TouchEvent) => {
+    const { changedTouches, touches, timeStamp } = event;
     const changed = changedTouches || touches;
     for (let i = 0; i < changed.length; i++) {
       dispatch(type, changed[i], timeStamp);
@@ -28,12 +29,12 @@ function handler(type: string) {
         dispatch('pointerleave', changed[i], timeStamp);
       }
     }
+    // Each native callback represents one TouchEvent, even when several pointers change.
+    dispatchTouch?.(touchType, event);
   };
-}
 
-export default function bindPointerEvents(api: any) {
-  api.onTouchStart?.(handler('pointerdown'));
-  api.onTouchMove?.(handler('pointermove'));
-  api.onTouchEnd?.(handler('pointerup'));
-  api.onTouchCancel?.(handler('pointercancel'));
+  api.onTouchStart?.(handler('pointerdown', 'touchstart'));
+  api.onTouchMove?.(handler('pointermove', 'touchmove'));
+  api.onTouchEnd?.(handler('pointerup', 'touchend'));
+  api.onTouchCancel?.(handler('pointercancel', 'touchcancel'));
 }
