@@ -5,16 +5,54 @@ import fs from 'fs-extra';
 import { expect, it, onTestFinished } from 'vitest';
 
 const cli = path.resolve('cli/builder/build.js');
-const project = () => {
+const project = (entry = 'game.ts') => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'project-builder-'));
   onTestFinished(() => fs.removeSync(dir));
   const write = (file: string, content: string) => fs.outputFileSync(path.join(dir, file), content);
   const read = (file: string) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8');
   const build = (...args: string[]) => execFileSync(process.execPath, [
-    cli, '--project', '.', '--entry', 'game.ts', '-o', 'dist', '--platform', 'kuaishou', '--app', 'minigame', ...args
-  ], { cwd: dir });
+    cli, '--project', '.', '--entry', entry, '-o', 'dist', '--platform', 'kuaishou', '--app', 'minigame', ...args
+  ], { cwd: dir, stdio: 'pipe' });
   return { dir, write, read, build };
 };
+
+it('resolves linked packages from their installation and adapts their browser APIs', () => {
+  const { dir, write, build } = project();
+  write('package.json', '{"type":"module","dependencies":{"palette":"1","widget":"file:widget"}}');
+  const store = 'node_modules/.pnpm/palette@1/node_modules';
+  write(`${store}/palette/package.json`, '{"name":"palette","dependencies":{"color":"1"}}');
+  write(`${store}/palette/index.js`, 'export { color } from "color";');
+  write(`${store}/color/index.js`, 'export const color = "red";');
+  write('widget/package.json', '{"name":"widget"}');
+  write('widget/index.js', 'module.exports = window.innerWidth;');
+  fs.ensureSymlinkSync(path.join(dir, store, 'palette'), path.join(dir, 'node_modules/palette'), 'junction');
+  fs.ensureSymlinkSync(path.join(dir, 'widget'), path.join(dir, 'node_modules/widget'), 'junction');
+  write('game.ts', 'import { color } from "palette"; import width from "widget"; console.log(color, width);');
+  build();
+  const init = 'globalThis.GameGlobal = { platformAdapter: { window: { innerWidth: 375 } } }; import("./game.js");';
+  const result = execFileSync(process.execPath, ['-e', init], { cwd: path.join(dir, 'dist'), encoding: 'utf8' });
+  expect(result.trim()).toBe('red 375');
+});
+
+it('fails the build when a package import cannot be resolved', () => {
+  const { write, build } = project();
+  write('package.json', '{}');
+  write('game.ts', 'import "missing-dependency";');
+  expect(() => build()).toThrow(/Cannot resolve "missing-dependency"/);
+});
+
+it('places nested game entries beside their configuration and keeps project-relative externals', () => {
+  const { write, read, build } = project('src/game.ts');
+  write('package.json', '{"dependencies":{"@galacean/example":"1"}}');
+  write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
+  write('node_modules/@galacean/example/browser.js', 'export const version = 1;');
+  write('game.json', '{"subpackages":[{"root":"level"}]}');
+  write('src/game.ts', 'import { version } from "@galacean/example"; console.log(version);');
+  write('src/level/game.ts', 'console.log("level");');
+  build('--subpackages', 'src/level/game.ts');
+  expect(read('game.js')).toContain('./dependencies/@galacean/example/browser.js');
+  expect(read('level/game.js')).toContain('level');
+});
 
 it('bundles an installed dependency named like a Node builtin without --extraWASM', () => {
   const { dir, write, read, build } = project();

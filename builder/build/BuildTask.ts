@@ -27,7 +27,30 @@ type BuildParams = {
 }
 
 const dependencyPath = 'dependencies';
-const npmModules = /\/node_modules\//;
+
+// Let the resolver follow symlinks to find each package's own dependencies. A
+// workspace link can resolve outside node_modules and still needs npm transforms.
+function linkedPackages({ project, dependencies = [] }: BuildSettings) {
+  const modules = path.resolve(project, 'node_modules');
+  return dependencies
+    .map(dir => ({ root: normalizePath(fs.realpathSync(dir)) + '/', name: normalizePath(path.relative(modules, dir)) }))
+    .filter(pkg => !pkg.root.includes('/node_modules/'));
+}
+
+// Only relocate the selected game entry and its declared subpackages. Keep an
+// explicit game root or a bootstrap already supplied through --assets intact.
+function gameLayout({ app, platform, project, entry, output }: BuildSettings) {
+  if (app !== 'minigame' || !entry || !/^game\.[jt]s$/.test(path.basename(entry))) return;
+  const source = normalizePath(path.relative(project, path.dirname(entry)));
+  if (!source || fs.existsSync(path.join(output, 'game.js'))) return;
+  const config = platform === 'alipay' ? 'mini.project.json' : 'project.config.json';
+  const root = loadPackageJson(path.join(output, config))?.miniprogramRoot;
+  if (root && path.resolve(output, root) !== path.resolve(output)) return;
+  const game = loadPackageJson(path.join(output, 'game.json'));
+  const packages: string[] = (game?.subpackages ?? game?.subPackages ?? [])
+    .map(({ root }) => path.posix.join(root, '/'));
+  return { prefix: source + '/', packages };
+}
 
 function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildParams['dependencies']): Plugin {
   // The adapter writes each loader to the output root, even when its source lives elsewhere.
@@ -172,10 +195,10 @@ class BuildTask {
    */
   private async buildProject(buildParams: BuildParams): Promise<void> {
     const buildSettings = this._buildSettings;
+    const links = linkedPackages(buildSettings);
+    const npmModules = [/\/node_modules\//, ...links.map(({ root }) => escapeGlob(root) + '**')];
     return rollup({
       input: buildParams.input,
-      // Keep linked npm packages under the same output layout as installed packages.
-      preserveSymlinks: true,
       makeAbsoluteExternalsRelative: true,
       plugins: [
         platformModules(buildSettings, withEngineAliases(buildParams.dependencies)),
@@ -213,10 +236,14 @@ class BuildTask {
       ],
       onwarn(warning) {
         if (warning.code === 'THIS_IS_UNDEFINED') return;
+        if (warning.code === 'UNRESOLVED_IMPORT') {
+          throw new Error(`Cannot resolve "${warning.exporter}" imported by "${warning.id}".`);
+        }
         console.warn(warning.message);
       }
     })
     .then(async (bundled) => {
+      const layout = gameLayout(buildSettings);
       await bundled.write({
         dir: buildSettings.output,
         format: 'es',
@@ -224,9 +251,25 @@ class BuildTask {
         preserveModules: true,
         preserveModulesRoot: buildSettings.project,
         esModule: true,
-        entryFileNames: ({ name }) => name.startsWith('node_modules/')
-          ? name.replaceAll('node_modules/', dependencyPath + '/') + '.js'
-          : '[name].js',
+        // Rollup otherwise bases external paths on the common directory of all
+        // modules, which changes with nested entries and linked dependencies.
+        paths: id => path.isAbsolute(id) ? normalizePath(path.relative(buildSettings.project, id)) : id,
+        entryFileNames: ({ name, facadeModuleId }) => {
+          // Strip the installation prefix, including pnpm's virtual store.
+          const dependency = name.split(/(?:^|\/)node_modules\//).pop();
+          if (dependency !== name) return `${dependencyPath}/${dependency}.js`;
+          const id = normalizePath(facadeModuleId ?? '');
+          const link = links.find(({ root }) => id.startsWith(root));
+          if (link) {
+            const dir = path.posix.dirname(id.slice(link.root.length));
+            return path.posix.join(dependencyPath, link.name, dir, path.posix.basename(name) + '.js');
+          }
+          if (layout && name.startsWith(layout.prefix)) {
+            const local = name.slice(layout.prefix.length);
+            if (local === 'game' || layout.packages.some(root => local.startsWith(root))) return local + '.js';
+          }
+          return '[name].js';
+        },
         chunkFileNames: '[name].js',
         exports: 'named',
         compact: !!buildSettings.minify,
