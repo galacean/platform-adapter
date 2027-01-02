@@ -266,8 +266,13 @@ class BuildTask {
           extensions: ['.js', '.ts', '.mjs', '.cjs'],
           allowExportsFolderMapping: true,
         }),
-        // Engine bundles expose named exports, so require() needs their namespace.
-        commonjs({ include: npmModules, esmExternals: id => externals.has(id) }),
+        commonjs({
+          include: npmModules,
+          // Engine bundles expose named exports, so require() needs their namespace.
+          esmExternals: id => externals.has(id),
+          // Resolve prebuilt modules even inside try, but leave optional dependencies guarded.
+          ignoreTryCatch: id => !externals.has(id),
+        }),
         swc({
           swc: {
             swcrc: false,

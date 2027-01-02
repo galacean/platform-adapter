@@ -151,7 +151,8 @@ function directorySize(dir, skip = () => false, root = dir) {
 /** Checks of the build output that no simulator performs. */
 function buildChecks(output, platform) {
   const results = [];
-  const main = directorySize(output, (file) => SUBPACKAGES.some(({ root }) => file === root));
+  const subpackageRoots = SUBPACKAGES.map(({ root }) => path.normalize(root));
+  const main = directorySize(output, (file) => subpackageRoots.includes(file));
   const limitMB = platform.mainPackageLimitMB ?? 4;
   const limit = limitMB * 1024 * 1024;
   const tooLarge = main > limit;

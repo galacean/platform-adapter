@@ -54,10 +54,18 @@ it('shares the prebuilt engine module with CommonJS dependencies', () => {
   write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
   write('node_modules/@galacean/example/browser.js', 'export class Script {}');
   write('node_modules/kit/package.json', '{"name":"kit","main":"index.js"}');
-  write('node_modules/kit/index.js', 'exports.KitScript = require("@galacean/example").Script;');
-  write('game.ts', 'import { Script } from "@galacean/example"; import { KitScript } from "kit"; console.log(Script === KitScript);');
+  write('node_modules/kit/index.js', `
+    exports.KitScript = require("@galacean/example").Script;
+    try { exports.GuardedScript = require("@galacean/example").Script; } catch { exports.GuardedScript = null; }
+    try { require("missing-optional"); } catch { exports.fallback = true; }
+  `);
+  write('game.ts', `
+    import { Script } from "@galacean/example";
+    import { KitScript, GuardedScript, fallback } from "kit";
+    console.log(Script === KitScript, Script === GuardedScript, fallback);
+  `);
   build('--minify');
-  expect(run('import("./game.js")')).toBe('true');
+  expect(run('import("./game.js")')).toBe('true true true');
 });
 
 it('fails the build when a package import cannot be resolved', () => {
