@@ -1,15 +1,11 @@
 class EventTarget {
   protected static readonly _events = new WeakMap();
 
-  constructor() {
-    EventTarget._events.set(this, {});
-  }
-
   addEventListener(type: string, listener: any, options = {}) {
     let events = EventTarget._events.get(this);
 
     if (!events) {
-      events = {};
+      events = Object.create(null);
       EventTarget._events.set(this, events);
     }
     if (!events[type]) {
@@ -32,7 +28,7 @@ class EventTarget {
   }
 
   removeEventListener(type: string, listener: any) {
-    const listeners = EventTarget._events.get(this)[type];
+    const listeners = EventTarget._events.get(this)?.[type];
 
     if (listeners && listeners.length > 0) {
       for (let i = listeners.length; i--; i > 0) {
@@ -46,7 +42,7 @@ class EventTarget {
 
   dispatchEvent(event = {}) {
     // @ts-ignore
-    const listeners = EventTarget._events.get(this)[event.type];
+    const listeners = EventTarget._events.get(this)?.[event.type];
 
     if (listeners) {
       for (let i = 0; i < listeners.length; i++) {
