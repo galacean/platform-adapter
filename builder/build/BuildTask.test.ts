@@ -48,6 +48,18 @@ it('preserves CommonJS exports when a script uses the whole namespace', () => {
   expect(run('import("./game.js")')).toBe('42 42');
 });
 
+it('shares the prebuilt engine module with CommonJS dependencies', () => {
+  const { write, build, run } = project();
+  write('package.json', '{"type":"module","dependencies":{"@galacean/example":"1","kit":"1"}}');
+  write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
+  write('node_modules/@galacean/example/browser.js', 'export class Script {}');
+  write('node_modules/kit/package.json', '{"name":"kit","main":"index.js"}');
+  write('node_modules/kit/index.js', 'exports.KitScript = require("@galacean/example").Script;');
+  write('game.ts', 'import { Script } from "@galacean/example"; import { KitScript } from "kit"; console.log(Script === KitScript);');
+  build('--minify');
+  expect(run('import("./game.js")')).toBe('true');
+});
+
 it('fails the build when a package import cannot be resolved', () => {
   const { write, build } = project();
   write('package.json', '{}');
@@ -72,12 +84,13 @@ it('places nested game entries beside their configuration and keeps project-rela
   expect(read('src/kept.js')).toContain('kept');
 });
 
-it('keeps a delayed entry beside the game bootstrap', () => {
+it.each(['entry', 'boot/entry'])('keeps the delayed require("./%s") relative to game.js', entry => {
   const { write, build, run } = project('src/game.ts');
   write('package.json', '{}');
-  write('src/game.ts', 'ks.loadSubpackage({ success() { require("./entry"); } });');
-  write('src/entry.ts', 'console.log("started");');
-  build('--subpackages', 'src/entry.ts');
+  write('game.json', '{"subpackages":[{"name":"wasm","root":"public/wasmSubpackage"}]}');
+  write('src/game.ts', `ks.loadSubpackage({ name: "wasm", success() { require("./${entry}"); } });`);
+  write(`src/${entry}.ts`, 'console.log("started");');
+  build('--subpackages', `src/${entry}.ts`);
   expect(run('globalThis.ks = { loadSubpackage: opts => opts.success() }; require("./game.js");')).toBe('started');
 });
 

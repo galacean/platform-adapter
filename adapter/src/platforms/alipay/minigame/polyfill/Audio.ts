@@ -50,7 +50,8 @@ export default class Audio extends HTMLAudioElement {
     Audio._innerAudioContext.set(this, innerAudioContext);
     this.src = url;
 
-    innerAudioContext.onCanplay(() => {
+    const onCanPlay = innerAudioContext.onCanPlay ?? innerAudioContext.onCanplay;
+    onCanPlay.call(innerAudioContext, () => {
       this.dispatchEvent({ type: 'load' });
       this.dispatchEvent({ type: 'loadend' });
       this.dispatchEvent({ type: 'canplay'});

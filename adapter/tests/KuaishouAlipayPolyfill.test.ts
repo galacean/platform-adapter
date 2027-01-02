@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 
 function buildPlatformPolyfill(platform: 'kuaishou' | 'alipay'): string {
@@ -257,13 +257,6 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
         getContext: () => ({ fillRect() {}, measureText: () => ({ width: 10 }) }),
       }),
       createImage: () => ({ width: 4, height: 4 }),
-      createInnerAudioContext: () => ({
-        onCanplay() {},
-        onPlay() {},
-        onPause() {},
-        onEnded() {},
-        onError() {},
-      }),
       createWebAudioContext: () => {
         if (audioMode !== 'myCreate') return undefined;
         return {
@@ -360,6 +353,21 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     expect(adapter.document.location).toBe(adapter.window.location);
     expect(adapter.location.hostname).toBe('alipay.com');
     expect(typeof adapter.performance.now()).toBe('number');
+
+    const fallback = vi.fn();
+    for (const hooks of [{ onCanPlay: vi.fn() }, { onCanplay: vi.fn() }, { onCanPlay: vi.fn(), onCanplay: fallback }]) {
+      const context = { ...hooks, onPlay() {}, onPause() {}, onEnded() {}, onError() {} };
+      myMock.createInnerAudioContext = () => context;
+      const element = adapter.document.createElement('audio');
+      const listener = vi.fn();
+      element.addEventListener('canplay', listener);
+      const subscribe = hooks.onCanPlay ?? hooks.onCanplay;
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      expect(subscribe.mock.contexts[0]).toBe(context);
+      subscribe.mock.calls[0][0]();
+      expect(listener).toHaveBeenCalledTimes(1);
+    }
+    expect(fallback).not.toHaveBeenCalled();
 
     const audio = adapter.document.createElement('audio');
     expect(audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')).toBe('probably');

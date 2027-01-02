@@ -27,6 +27,7 @@ type BuildParams = {
 }
 
 const dependencyPath = 'dependencies';
+const jsFile = (id: string) => id.replace(/\.[cm]?[jt]sx?$/, '') + '.js';
 
 // Let the resolver follow symlinks to find each package's own dependencies. A
 // workspace link can resolve outside node_modules and still needs npm transforms.
@@ -54,17 +55,31 @@ function gameLayout({ app, platform, project, entry, output, assets }: BuildSett
   const packages: string[] = (game?.subpackages ?? game?.subPackages ?? [])
     .map(({ root }) => path.posix.normalize(root).replace(/\/$/, ''));
   const inPackage = (file: string) => packages.some(root => file === root || file.startsWith(root + '/'));
-  // A delayed require("./entry") is left intact by Rollup. Keep explicit
-  // sibling inputs together unless the manifest specifies their original path.
-  const siblings = new Set([main]);
+  // Rollup leaves delayed require("./boot/entry") calls intact. Move explicit
+  // inputs with game.js unless the manifest specifies their original path.
+  const prefix = source + '/';
+  const relocated = new Set([main]);
   for (const file of input) {
     const id = path.resolve(file);
-    if (path.dirname(id) === dir && !inPackage(`${source}/${path.parse(id).name}.js`)) siblings.add(id);
+    const relative = normalizePath(path.relative(project, id));
+    if (relative.startsWith(prefix) && !inPackage(jsFile(relative))) relocated.add(id);
   }
-  return { prefix: source + '/', siblings, inPackage };
+  const isRootEntry = (id: string) => relocated.has(id) && path.dirname(id) === dir;
+  return { prefix, relocated, inPackage, isRootEntry };
 }
 
-function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildParams['dependencies'], siblings?: Set<string>): Plugin {
+function prebuiltModules(project: string, dependencies: BuildParams['dependencies']) {
+  // CommonJS proxies resolve the prebuilt file a second time by absolute ID.
+  const externals = new Map<string, string>();
+  for (const { find, replacement } of withEngineAliases(dependencies)) {
+    const id = path.resolve(project, dependencyPath, replacement);
+    externals.set(find, id);
+    externals.set(id, id);
+  }
+  return externals;
+}
+
+function platformModules({ project, wasm = [] }: BuildSettings, externals: Map<string, string>, isRootEntry?: (id: string) => boolean): Plugin {
   // The adapter writes each loader to the output root, even when its source lives elsewhere.
   const modules = new Map<string, string>();
   for (const loader of ['polyfill.js', ...wasm.map(item => item.loader)]) {
@@ -79,11 +94,11 @@ function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildPa
     async resolveId(source, importer) {
       if (!importer) return;
       // Only the exact package entry is a prebuilt file. Resolve subpaths through package exports.
-      const bundle = bundles.find(entry => entry.find === source);
-      if (bundle) return { id: path.resolve(project, dependencyPath, bundle.replacement), external: 'relative' };
+      const bundle = externals.get(source);
+      if (bundle) return { id: bundle, external: 'relative' };
       const id = source.startsWith('.') ? path.resolve(path.dirname(importer), source) : source;
       let name = lookup(id);
-      if (!name && source.startsWith('./') && siblings?.has(importer)) {
+      if (!name && source.startsWith('./') && isRootEntry?.(importer)) {
         name = lookup(source.slice(2));
         if (name) {
           const local = await this.resolve(source, importer, { skipSelf: true });
@@ -218,10 +233,11 @@ class BuildTask {
     const links = linkedPackages(buildSettings);
     const npmModules = [/\/node_modules\//, ...links.map(({ root }) => escapeGlob(root) + '**')];
     const layout = gameLayout(buildSettings, buildParams.input);
+    const externals = prebuiltModules(buildSettings.project, buildParams.dependencies);
     const fileName = ({ facadeModuleId, name }: PreRenderedChunk) => {
       // An entry has a facade. Other chunks are named by module ID below.
       const id = normalizePath(facadeModuleId ?? name);
-      const file = id.replace(/\.[cm]?[jt]sx?$/, '') + '.js';
+      const file = jsFile(id);
       if (!path.isAbsolute(id)) return '_virtual/' + path.posix.basename(file);
       const relative = normalizePath(path.relative(buildSettings.project, file));
       // Strip the installation prefix, including pnpm's virtual store.
@@ -231,7 +247,7 @@ class BuildTask {
       if (link) return path.posix.join(dependencyPath, link.name, file.slice(link.root.length));
       if (layout && relative.startsWith(layout.prefix)) {
         const local = relative.slice(layout.prefix.length);
-        if (layout.siblings.has(facadeModuleId) || layout.inPackage(local)) return local;
+        if (layout.relocated.has(facadeModuleId) || layout.inPackage(local)) return local;
       }
       return relative.startsWith('../') ? dependencyPath + '/' + path.posix.basename(file) : relative;
     };
@@ -243,14 +259,15 @@ class BuildTask {
       input: buildParams.input,
       makeAbsoluteExternalsRelative: true,
       plugins: [
-        platformModules(buildSettings, withEngineAliases(buildParams.dependencies), layout?.siblings),
+        platformModules(buildSettings, externals, layout?.isRootEntry),
         resolve({
           browser: true,
           preferBuiltins: false,
           extensions: ['.js', '.ts', '.mjs', '.cjs'],
           allowExportsFolderMapping: true,
         }),
-        commonjs({ include: npmModules }),
+        // Engine bundles expose named exports, so require() needs their namespace.
+        commonjs({ include: npmModules, esmExternals: id => externals.has(id) }),
         swc({
           swc: {
             swcrc: false,
