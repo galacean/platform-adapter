@@ -32,8 +32,6 @@ import { findRejectedSyntax } from "./lib/syntax.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
 const PLATFORMS = ["wechat", "tiktok", "alipay", "kuaishou"];
-/** Main package limit of WeChat and Douyin mini-games. */
-const MAIN_PACKAGE_LIMIT = 4 * 1024 * 1024;
 const SUBPACKAGES = [
   // The same entry the Editor export adds when the game uses PhysX or KTX2.
   { name: "wasm", root: "public/wasmSubpackage" },
@@ -154,14 +152,17 @@ function directorySize(dir, skip = () => false, root = dir) {
 function buildChecks(output, platform) {
   const results = [];
   const main = directorySize(output, (file) => SUBPACKAGES.some(({ root }) => file === root));
+  const limitMB = platform.mainPackageLimitMB ?? 4;
+  const limit = limitMB * 1024 * 1024;
+  const tooLarge = main > limit;
   const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
   results.push({
     id: "build-main-package-size",
     category: "build",
-    title: "主包不超过 4 MB",
-    covers: "project-builder --minify; the wasm files live in a subpackage",
-    status: main <= MAIN_PACKAGE_LIMIT ? "pass" : "fail",
-    detail: `主包 ${kb(main)}，上限 ${kb(MAIN_PACKAGE_LIMIT)}${main > MAIN_PACKAGE_LIMIT ? "：真机预览和上传会被拒绝" : ""}`
+    title: `主包不超过 ${limitMB} MB`,
+    covers: "project-builder main package size excluding subpackages",
+    status: tooLarge ? "fail" : "pass",
+    detail: `主包 ${kb(main)}，上限 ${kb(limit)}${tooLarge ? "：真机预览和上传会被拒绝" : ""}`
   });
   if (platform.rejectedSyntax) {
     const found = findRejectedSyntax(output, platform.rejectedSyntax);

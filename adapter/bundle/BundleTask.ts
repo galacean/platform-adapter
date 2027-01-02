@@ -138,8 +138,14 @@ export default class BundleTaskFactory {
     }
     // Only an explicit output may replace inputs, as project-builder does with staged copies.
     if (!output) {
+      // Different paths can name the same file through a symlink or hard link.
+      const fileId = (file: string) => {
+        const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+        return stat ? `${stat.dev}:${stat.ino}` : path.resolve(file);
+      };
+      const outputs = new Set(Array.from(inputsByOutput.keys(), fileId));
       for (const input of inputsByOutput.values()) {
-        if (inputsByOutput.has(path.resolve(input))) {
+        if (outputs.has(fileId(input))) {
           throw new Error(`Build would overwrite '${input}'. Specify a separate --output directory.`);
         }
       }

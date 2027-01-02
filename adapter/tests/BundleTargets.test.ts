@@ -16,6 +16,9 @@ it('protects inputs before writing unless the caller explicitly selects in-place
   ], { cwd, stdio: 'pipe' });
 
   expect(() => run('--wasm', 'test.wasm')).toThrow(/--output/);
+  const alias = path.join(cwd, 'alias');
+  fs.symlinkSync(cwd, alias, 'junction');
+  expect(() => run('--root', alias, '--wasm', 'test.wasm')).toThrow(/--output/);
   expect(fs.readFileSync(entry, 'utf8')).toBe(source);
   expect(fs.existsSync(path.join(cwd, 'kuaishou'))).toBe(false);
   run('--output', '.');
