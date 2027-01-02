@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-describe.each([['wechat', 'wx'], ['tiktok', 'tt']])('%s subpackage hook', (platform, api) => {
+describe.each([['wechat', 'wx'], ['tiktok', 'tt'], ['alipay', 'my'], ['kuaishou', 'ks']])('%s subpackage hook', (platform, api) => {
   function setup() {
     const loadSubpackage = vi.fn();
     const manager = {} as { _loadSubpackage(name: string, ready: () => void, fail: (error: Error) => void): void };
@@ -25,12 +25,13 @@ describe.each([['wechat', 'wx'], ['tiktok', 'tt']])('%s subpackage hook', (platf
     expect(ready).toHaveBeenCalledOnce();
   });
 
-  it('includes the package name and platform error in the rejection', () => {
+  const errorKeys = api === 'ks' ? ['errorMsg', 'errMsg', 'errorMessage'] : ['errMsg'];
+  it.each(errorKeys)('includes the package name and %s in the rejection', (key) => {
     const { manager, loadSubpackage } = setup();
     const ready = vi.fn();
     const fail = vi.fn();
     manager._loadSubpackage('levels', ready, fail);
-    loadSubpackage.mock.calls[0][0].fail({ errMsg: 'missing' });
+    loadSubpackage.mock.calls[0][0].fail({ [key]: 'missing' });
     expect(fail.mock.calls[0][0].message).toBe('load subpackage levels failed: missing');
     expect(ready).not.toHaveBeenCalled();
   });

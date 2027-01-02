@@ -5,6 +5,9 @@ import utils from '../../../../common/utils/Utils';
 
 (function inject() {
   globalThis.platformAdapter = platformAdapter;
+  if (!globalThis.MYWebAssembly && globalThis.WebAssembly) {
+    globalThis.MYWebAssembly = globalThis.WebAssembly;
+  }
   Object.assign(platformAdapter.window, {
     addEventListener: (type, listener) => {
       // @ts-ignore

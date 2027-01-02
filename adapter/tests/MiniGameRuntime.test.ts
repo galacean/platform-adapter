@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import AlipayXHR from '../src/platforms/alipay/minigame/polyfill/XMLHttpRequest';
+import KuaishouXHR from '../src/platforms/kuaishou/minigame/polyfill/XMLHttpRequest';
 import EventTarget from '../src/common/polyfill/EventTarget';
+import { URL } from '../src/common/polyfill/URL';
 import WechatXHR from '../src/platforms/wechat/minigame/polyfill/XMLHttpRequest';
 import TiktokXHR from '../src/platforms/tiktok/minigame/polyfill/XMLHttpRequest';
 
@@ -12,7 +15,9 @@ afterEach(() => {
 
 describe.each([
   ['wx', WechatXHR],
-  ['tt', TiktokXHR]
+  ['tt', TiktokXHR],
+  ['my', AlipayXHR],
+  ['ks', KuaishouXHR]
 ] as const)('%s mini-game XHR', (api, XHR) => {
   function setup() {
     const abort = vi.fn(() => calls[0].fail({ errMsg: 'request:fail abort' }));
@@ -101,7 +106,7 @@ describe.each([
     const { xhr, calls, abort } = setup();
     xhr.timeout = 20;
     xhr.send();
-    calls[0].fail({ errMsg: 'request:fail timeout' });
+    calls[0].fail(api === 'my' ? { error: 13, errorMessage: '请求超时' } : { errMsg: 'request:fail timeout' });
     expect(vi.getTimerCount()).toBe(0);
     expect(xhr.ontimeout).toHaveBeenCalledOnce();
     expect(abort).not.toHaveBeenCalled();
@@ -174,6 +179,15 @@ describe.each([
     expect(xhr.response).toBe(data);
     expect(xhr.responseText).toBe('');
   });
+});
+
+it('resolves hosts without a path and keeps the query out of the authority', () => {
+  expect(new URL('https://api.example.com').href).toBe('https://api.example.com/');
+  const url = new URL('https://api.example.com?next=https://example.com/');
+  expect(url.host).toBe('api.example.com');
+  expect(url.href).toBe('https://api.example.com/?next=https://example.com/');
+  expect(new URL('data', 'https://api.example.com').href).toBe('https://api.example.com/data');
+  expect(new URL('data', 'file:///dir/game.js?next=/other/').href).toBe('file:///dir/data');
 });
 
 it('can dispatch on a mixed-in event target before any listener is registered', () => {

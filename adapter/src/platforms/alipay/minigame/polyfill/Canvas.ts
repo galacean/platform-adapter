@@ -6,9 +6,10 @@ import { HTMLCanvasElement } from '../../../../common/polyfill/HTMLCanvasElement
 export default function Canvas() {
   const canvas = my.createCanvas();
   canvas.type = 'canvas';
-  canvas.__proto__.__proto__ = new HTMLCanvasElement();
-  canvas.style.width = `${innerWidth}px`;
-  canvas.style.height = `${innerHeight}px`;
+  const nativeProto = Object.getPrototypeOf(canvas);
+  if (nativeProto && nativeProto !== Object.prototype && !(canvas instanceof HTMLCanvasElement)) {
+    Object.setPrototypeOf(nativeProto, new HTMLCanvasElement());
+  }
 
   canvas.getBoundingClientRect = () => {
     return {
@@ -18,17 +19,6 @@ export default function Canvas() {
       height: innerHeight
     };
   };
-
-  Object.defineProperty(canvas, 'style', {
-    get() {
-      return {
-        top: '0px',
-        left: '0px',
-        width: `${innerWidth}px`,
-        height: `${innerHeight}px`
-      };
-    }
-  });
 
   Object.defineProperty(canvas, 'clientWidth', {
     get() {

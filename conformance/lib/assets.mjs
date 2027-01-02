@@ -70,7 +70,7 @@ export function wav(seconds = 0.25, rate = 22050, frequency = 440) {
  * header [MAGIC "GLCN"][totalLength u32][version u8][typeLen u16][type][nameLen u16][name], padded to 4 bytes;
  * data [url str][mipmap][filterMode][anisoLevel][wrapU][wrapV][format][width u16][height u16][isSRGB][u32 size + image].
  */
-export function galaceanTexture2D(image, width, height, name = "red") {
+export function galaceanTexture2D(image, width, height, name = "red", hdr = false) {
   const type = Buffer.from("Texture2D");
   const label = Buffer.from(name);
   const rawHeader = 4 + 4 + 1 + 2 + type.length + 2 + label.length;
@@ -79,12 +79,12 @@ export function galaceanTexture2D(image, width, height, name = "red") {
   let p = 0;
   data.writeUInt16LE(0, p); // empty url string
   p += 2;
-  data.set([0, 1, 1, 0, 0, 1], p); // mipmap, filterMode, anisoLevel, wrapU, wrapV, format R8G8B8A8
+  data.set([0, 1, 1, 0, 0, hdr ? 7 : 1], p); // mipmap, filterMode, anisoLevel, wrapU, wrapV, RGBA16F or RGBA8
   p += 6;
   data.writeUInt16LE(width, p);
   data.writeUInt16LE(height, p + 2);
   p += 4;
-  data.writeUInt8(1, p); // sRGB
+  data.writeUInt8(hdr ? 0 : 1, p); // sRGB
   p += 1;
   data.writeUInt32LE(image.length, p);
   p += 4;
@@ -211,6 +211,10 @@ export async function writeAssets(projectDir) {
   mkdirSync(sub, { recursive: true });
 
   const red = png(4, 4, [255, 0, 0]);
+  const redHDR = Buffer.concat([
+    Buffer.from("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n"),
+    Buffer.from([2, 2, 0, 8, 136, 128, 136, 0, 136, 0, 136, 130]) // One RLE scanline of 8 linear red (2, 0, 0) pixels
+  ]);
   const quad = gltfQuad("quad.bin");
   const embedded = gltfQuad();
   const files = {
@@ -221,6 +225,7 @@ export async function writeAssets(projectDir) {
     "tone.wav": wav(),
     // Suffixes outside the WeChat package whitelist get ".bin", as the Editor export does.
     "red.tex.bin": galaceanTexture2D(red, 4, 4),
+    "hdr.tex.bin": galaceanTexture2D(redHDR, 8, 1, "hdr", true),
     "red.ktx2.bin": await ktx2Red(),
     "quad.gltf": Buffer.from(quad.json),
     "quad.bin": quad.bin,
@@ -246,7 +251,7 @@ export async function writeAssets(projectDir) {
   // Each subpackage entry records that it ran, so a case can tell whether DevTools compiled it.
   // `public/conf-sub` mirrors the Editor export layout; `conf-sub-top` sits at the project root.
   const marker = (name) =>
-    `GameGlobal.__conformanceSubpackages = (GameGlobal.__conformanceSubpackages || []).concat(${JSON.stringify(name)});\n`;
+    `(function(g){g.__conformanceSubpackages=(g.__conformanceSubpackages||[]).concat(${JSON.stringify(name)});})(typeof GameGlobal!=="undefined"?GameGlobal:globalThis);\n`;
   writeFileSync(path.join(sub, "game.js"), marker("conf-sub"));
   const top = path.join(projectDir, "conf-sub-top");
   mkdirSync(top, { recursive: true });

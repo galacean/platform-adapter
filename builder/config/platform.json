@@ -21,6 +21,28 @@
         "project.config.json"
       ],
       "packageJson": "package.json"
+    },
+    "kuaishou": {
+      "name": "快手小游戏",
+      "assets": [
+        "public"
+      ],
+      "configFiles": [
+        "game.json",
+        "project.config.json"
+      ],
+      "packageJson": "package.json"
+    },
+    "alipay": {
+      "name": "支付宝小游戏",
+      "assets": [
+        "public"
+      ],
+      "configFiles": [
+        "game.json",
+        "mini.project.json"
+      ],
+      "packageJson": "package.json"
     }
   },
   "miniprogram": {

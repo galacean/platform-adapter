@@ -58,7 +58,7 @@ class WebSocket {
 
     socketTask.onError((res) => {
       if (typeof this.onerror === 'function') {
-        this.onerror(new Error(res.errMsg));
+        this.onerror(new Error((res && (res.errorMessage || res.errMsg)) || 'WebSocket error'));
       }
     });
 

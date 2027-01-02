@@ -7,14 +7,17 @@ const globalDefinition = {
   'alipay': 'globalThis',
   'tiktok': 'GameGlobal',
   'wechat': 'GameGlobal',
+  'kuaishou': 'GameGlobal',
 } as Record<Platform, string>;
 
 /**
  * @brief Declares WebAssembly definitions specific to various platforms.
  */
 const wasmDefinition = {
+  'alipay': 'MYWebAssembly',
   'tiktok': 'TTWebAssembly',
   'wechat': 'WXWebAssembly',
+  'kuaishou': 'KSWebAssembly',
 } as Record<Platform, string>;
 
 /**
@@ -22,14 +25,14 @@ const wasmDefinition = {
  * platform adapter and the project builder.
  * - WeChat: DevTools compiles every file under 500KB to ES5 with babel 7 (preset-env), so any syntax works.
  *   The only larger file, the Engine bundle, is already ES5.
- * - TikTok (Douyin): the preview/upload compiler rejects syntax newer than ES2018 (for example optional
- *   chaining, nullish coalescing, optional catch binding, private fields, class static blocks and
- *   BigInt literals).
+ * - TikTok (Douyin), Alipay & Kuaishou: target ES2017 and lower BigInt literals to BigInt() calls
+ *   for compatibility with preview/upload compilers (e.g. BigInt literals in PhysX 2.0 glue).
  */
 const compileTarget = {
   'alipay': 'es2017',
   'tiktok': 'es2017',
   'wechat': 'esnext',
+  'kuaishou': 'es2017',
 } as const;
 
 /**

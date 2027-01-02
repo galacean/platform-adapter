@@ -50,7 +50,8 @@ export default class Audio extends HTMLAudioElement {
     Audio._innerAudioContext.set(this, innerAudioContext);
     this.src = url;
 
-    innerAudioContext.onCanplay(() => {
+    const onCanPlay = innerAudioContext.onCanPlay ?? innerAudioContext.onCanplay;
+    onCanPlay.call(innerAudioContext, () => {
       this.dispatchEvent({ type: 'load' });
       this.dispatchEvent({ type: 'loadend' });
       this.dispatchEvent({ type: 'canplay'});
@@ -83,17 +84,6 @@ export default class Audio extends HTMLAudioElement {
 
   pause() {
     Audio._innerAudioContext.get(this).pause();
-  }
-
-  canPlayType(mediaType = '') {
-    if (typeof mediaType !== 'string') {
-      return '';
-    }
-
-    if (mediaType.indexOf('audio/mpeg') > -1 || mediaType.indexOf('audio/mp4')) {
-      return 'probably';
-    }
-    return '';
   }
 
   cloneNode() {

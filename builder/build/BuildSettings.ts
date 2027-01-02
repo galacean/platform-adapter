@@ -1,6 +1,6 @@
 type BuildSettings = {
   [key: string]: any,
-  platform: 'alipay' | 'wechat' | 'tiktok',
+  platform: 'alipay' | 'wechat' | 'tiktok' | 'kuaishou',
   app: 'minigame' | 'miniprogram',
   project: string,
   entry: string,

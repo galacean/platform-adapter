@@ -55,7 +55,7 @@ export function parseArgs() {
     platform: {
       type: 'string',
       default: 'all' as Platform,
-      describe: 'Specify the platform. Default to all.\n微信: wechat'
+      describe: 'Specify the platform. Default to all.\n微信: wechat\n抖音: tiktok\n快手: kuaishou\n支付宝: alipay'
     },
     app: {
       type: 'string',

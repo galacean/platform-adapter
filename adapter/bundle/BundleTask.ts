@@ -1,11 +1,14 @@
 import * as fs from 'fs';
+import path from 'path';
+import { rootDir } from '../cli.js';
+import { getOutputDir, getPlatformsFromPath } from '../utils/Utils.js';
 import { rollup } from 'rollup';
 import swc from '@rollup/plugin-swc';
 import chalk from 'chalk';
 
 import { BundleInfo, AppType, Platform, AppDefination } from './BundleInfo.js';
 import { getPolyfillBundle } from "./PolyfillBundle.js";
-import { getEngineBundle, getJSWASMLoaderBundle, getWasmOutputs } from './EngineBundle.js';
+import { getEngineBundle, getJSWASMLoaderBundle } from './EngineBundle.js';
 import { getDependencyBundle } from './DependencyBundle.js';
 import { compileTarget, lowersBigIntLiterals } from './API.js';
 import { downlevelBigInt } from '../plugins/plugin-downlevel-bigint.js';
@@ -93,136 +96,64 @@ export class BundleTask {
 }
 
 export default class BundleTaskFactory {
-  static isArray(arr: any[]) {
-    return arr && arr.length > 0;
-  }
+  static createBundleTask(settings: BundleTaskSettings): BundleTask[] {
+    const { platform = 'all', app = 'all', root = '', output } = settings;
+    const platformsDir = path.join(rootDir, 'src/platforms');
+    const targets = getPlatformsFromPath(platformsDir)
+      .filter(name => platform === 'all' || name === platform)
+      .flatMap(name => AppDefination
+        .filter(type => (app === 'all' || type === app) && fs.existsSync(path.join(platformsDir, name, type)))
+        .map(type => ({ platform: name as Platform, app: type })));
+    if (!targets.length) throw new Error(`Unsupported adapter target: ${platform}/${app}`);
 
-  static createBundleTask(bundleTaskSettings?: BundleTaskSettings): BundleTask[] {
-    function getBundleInfo(taskType: string): BundleTask | BundleTask[] {
-      switch (taskType) {
-        case 'polyfill':
-          const polyfill = bundleTaskSettings.polyfill;
-          if (polyfill) {
-            const { platform, app, root, output } = bundleTaskSettings;
-            if (app === 'all') {
-              return AppDefination.map(appType => {
-                return new BundleTask('PlatformAdapter', getPolyfillBundle('polyfill', platform, appType, root, output));
-              });
-            }
-            return new BundleTask('PlatformAdapter', getPolyfillBundle('polyfill', platform, app, root, output));
-          }
-          return undefined;
-        case 'engine':
-          const engine = bundleTaskSettings.engine;
-          if (BundleTaskFactory.isArray(engine)) {
-            const { platform, app, root, output } = bundleTaskSettings;
-            let result = engine.flatMap((engine) => {
-              if (app === 'all') {
-                return AppDefination.map(appType => {
-                  return getEngineBundle(engine, platform, appType, root, output);
-                }).flat();
-              }
-              return getEngineBundle(engine, platform, app, root, output);
-            });
-            return new BundleTask('Engine', result);
-          }
-          return undefined;
-        case 'wasm':
-          const wasm = bundleTaskSettings.wasm;
-          if (BundleTaskFactory.isArray(wasm)) {
-            const { platform, app, root, output } = bundleTaskSettings;
-            wasm.flatMap((wasm) => {
-              const lastIndex = wasm.lastIndexOf('/');
-              const bundleName = wasm.substring(lastIndex == -1 ? 0 : lastIndex + 1, wasm.length);
-              let outputs: string[] = undefined;
-              if (app === 'all') {
-                outputs = AppDefination.map(appType => {
-                  return getWasmOutputs(wasm, platform, appType, root, output);
-                }).flat();
-              } else {
-                outputs = getWasmOutputs(wasm, platform, app, root, output);
-              }
-              for (const output of outputs) {
-                const outputFile = `${output}/${bundleName}`;
-                console.log(`copy file ${wasm} to ${outputFile}`);
-                fs.stat(output, (err, stats) => {
-                  if (err) {
-                    if (err.code === "ENOENT") {
-                      fs.mkdir(output, {recursive: true}, (err) => {
-                        if (err) {
-                          console.log(`copy file error: ${err}`);
-                        } else {
-                          fs.copyFile(wasm, outputFile, (err) => {
-                            if (err) {
-                              console.log(`copy file error: ${err}`);
-                            } else {
-                              console.log(`copy file ${wasm} to ${outputFile} success`);
-                            }
-                          });
-                        }
-                      })
-                    } else {
-                      console.log(`copy file error: ${err}`);
-                    }
-                  } else {
-                    fs.copyFile(wasm, outputFile, (err) => {
-                      if (err) {
-                        console.log(`copy file error: ${err}`);
-                      } else {
-                        console.log(`copy file ${wasm} to ${outputFile} success`);
-                      }
-                    });
-                  }
-                });
-              }
-            });
-          }
-          return undefined;
-        case 'jsWASMLoader':
-          const jsWASMLoader = bundleTaskSettings.jsWASMLoader;
-          if (BundleTaskFactory.isArray(bundleTaskSettings.jsWASMLoader)) {
-            const { platform, app, root, output } = bundleTaskSettings;
-            let result = jsWASMLoader.flatMap((loader) => {
-              if (app === 'all') {
-                return AppDefination.map(appType => {
-                  return getJSWASMLoaderBundle(loader, platform, appType, root, output);
-                }).flat();
-              }
-              return getJSWASMLoaderBundle(loader, platform, app, root, output);
-            });
-            return new BundleTask('Engine', result);
-          }
-          return undefined;
-        case 'dependency':
-          const dependency = bundleTaskSettings.dependency;
-          if (BundleTaskFactory.isArray(dependency)) {
-            const { platform, app, root, output } = bundleTaskSettings;
-            let result = dependency.flatMap((dependency) => {
-              if (app === 'all') {
-                return AppDefination.map(appType => {
-                  return getDependencyBundle(dependency, platform, appType, root, output);
-                }).flat();
-              }
-              return getDependencyBundle(dependency, platform, app, root, output);
-            });
-            return new BundleTask('Dependency', result);
-          }
-          return undefined;
-        default:
-          return undefined;
+    // The project builder consumes a flat, single-target output. Multiple apps must never write the same file.
+    const separate = platform === 'all' || targets.length > 1;
+    const base = getOutputDir(output);
+    const tasks: BundleTask[] = [];
+    const inputsByOutput = new Map<string, string>();
+    const wasmCopies = new Map<string, string>();
+    for (const { platform, app } of targets) {
+      const dir = separate ? path.join(base, 'dist', platform, app) : base;
+      const reserve = (file: string, input: string) => {
+        const relative = path.relative(dir, file);
+        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+          throw new Error('Engine and dependency paths must stay under --root. Use a common parent for shared inputs.');
+        }
+        if (inputsByOutput.has(file)) throw new Error(`Duplicate output: ${file}`);
+        inputsByOutput.set(file, input);
+      };
+      const add = (type: BundleTaskType, bundles: BundleInfo[]) => {
+        for (const bundle of bundles) reserve(bundle.output.file!, bundle.entry);
+        if (bundles.length) tasks.push(new BundleTask(type, bundles));
+      };
+      if (settings.polyfill) add('PlatformAdapter', [getPolyfillBundle(platform, app, dir)]);
+      add('Engine', (settings.engine ?? []).map(file => getEngineBundle(file, platform, app, root, dir)));
+      add('Engine', (settings.jsWASMLoader ?? []).map(file => getJSWASMLoaderBundle(file, platform, app, root, dir)));
+      add('Dependency', (settings.dependency ?? []).map(file => getDependencyBundle(file, platform, app, root, dir)));
+      for (const wasm of settings.wasm ?? []) {
+        const file = path.join(separate ? dir : path.join(base, platform, app), path.basename(wasm));
+        reserve(file, wasm);
+        wasmCopies.set(file, wasm);
       }
     }
-
-    if (!bundleTaskSettings) {
-      return undefined;
-    }
-
-    return Object.keys(bundleTaskSettings).reduce((acc, cur) => {
-      let tasks = getBundleInfo(cur);
-      if (tasks) {
-        acc.push(tasks);
+    // Only an explicit output may replace inputs, as project-builder does with staged copies.
+    if (!output) {
+      // Different paths can name the same file through a symlink or hard link.
+      const fileId = (file: string) => {
+        const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+        return stat ? `${stat.dev}:${stat.ino}` : path.resolve(file);
+      };
+      const outputs = new Set(Array.from(inputsByOutput.keys(), fileId));
+      for (const input of inputsByOutput.values()) {
+        if (outputs.has(fileId(input))) {
+          throw new Error(`Build would overwrite '${input}'. Specify a separate --output directory.`);
+        }
       }
-      return acc;
-    }, []).flat();
+    }
+    for (const [file, wasm] of wasmCopies) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.copyFileSync(wasm, file);
+    }
+    return tasks;
   }
 }

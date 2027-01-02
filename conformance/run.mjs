@@ -4,14 +4,14 @@
 //
 //   node conformance/run.mjs wechat            # WeChat DevTools simulator
 //   node conformance/run.mjs tiktok            # 抖音开发者工具 simulator
-//   node conformance/run.mjs alipay            # Alipay: stops with the reason, the adapter cannot build it yet
+//   node conformance/run.mjs alipay --build-only   # Alipay or kuaishou: import the output into DevTools manually
 //   node conformance/run.mjs wechat --device   # real device: prints a preview QR code to scan
 //
 // Options: --engine <version>  --appid <id>  --host <LAN address for --device>  --timeout <seconds>
 //          --dev (unminified build)  --build-only  --keep-open  --no-adapter-build
 //
 // The AppID comes from --appid, the platform's environment variable (WECHAT_APPID, DOUYIN_APPID,
-// ALIPAY_APPID) or conformance/.local.json ({ "wechat": { "appid": "…" } }); otherwise the platform's
+// ALIPAY_APPID, KUAISHOU_APPID) or conformance/.local.json ({ "wechat": { "appid": "…" } }); otherwise the platform's
 // tourist AppID is used. WeChat's CLI refuses the tourist AppID: import the printed directory into
 // DevTools once (AppID: 测试号) and later runs attach to it; `--device` on WeChat needs an own AppID.
 //
@@ -24,15 +24,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAssets } from "./lib/assets.mjs";
 import { incompleteRun } from "./lib/complete.mjs";
+import { gameEntry } from "./lib/entry.mjs";
 import { startCollector } from "./lib/collector.mjs";
 import { syncBuild } from "./lib/sync.mjs";
 import { findRejectedSyntax } from "./lib/syntax.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
-const PLATFORMS = ["wechat", "tiktok", "alipay"];
-/** Main package limit of WeChat and Douyin mini-games. */
-const MAIN_PACKAGE_LIMIT = 4 * 1024 * 1024;
+const PLATFORMS = ["wechat", "tiktok", "alipay", "kuaishou"];
 const SUBPACKAGES = [
   // The same entry the Editor export adds when the game uses PhysX or KTX2.
   { name: "wasm", root: "public/wasmSubpackage" },
@@ -102,23 +101,7 @@ function prepareProject(work, engineVersion, platform) {
   }
   cpSync(path.join(here, "project"), project, { recursive: true });
 
-  // The Editor export's entry when the game has a wasm subpackage (MiniGamePackage.ts): load the
-  // subpackage, then start the game. A device cannot instantiate the wasm files before that.
-  writeFileSync(
-    path.join(project, "game.ts"),
-    `${platform.entryApi ?? platform.api}.loadSubpackage({
-  name: "wasm",
-  complete: function (res) {
-    console.log("load wasm complete");
-    require("./entry");
-  },
-  success: function (res) {},
-  fail: function (res) {
-    console.log("load wasm fail: " + res);
-  }
-});
-`
-  );
+  writeFileSync(path.join(project, "game.ts"), gameEntry(platform));
 
   const packageJson = {
     name: "conformance",
@@ -168,15 +151,19 @@ function directorySize(dir, skip = () => false, root = dir) {
 /** Checks of the build output that no simulator performs. */
 function buildChecks(output, platform) {
   const results = [];
-  const main = directorySize(output, (file) => SUBPACKAGES.some(({ root }) => file === root));
+  const subpackageRoots = SUBPACKAGES.map(({ root }) => path.normalize(root));
+  const main = directorySize(output, (file) => subpackageRoots.includes(file));
+  const limitMB = platform.mainPackageLimitMB ?? 4;
+  const limit = limitMB * 1024 * 1024;
+  const tooLarge = main > limit;
   const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
   results.push({
     id: "build-main-package-size",
     category: "build",
-    title: "主包不超过 4 MB",
-    covers: "project-builder --minify; the wasm files live in a subpackage",
-    status: main <= MAIN_PACKAGE_LIMIT ? "pass" : "fail",
-    detail: `主包 ${kb(main)}，上限 ${kb(MAIN_PACKAGE_LIMIT)}${main > MAIN_PACKAGE_LIMIT ? "：真机预览和上传会被拒绝" : ""}`
+    title: `主包不超过 ${limitMB} MB`,
+    covers: "project-builder main package size excluding subpackages",
+    status: tooLarge ? "fail" : "pass",
+    detail: `主包 ${kb(main)}，上限 ${kb(limit)}${tooLarge ? "：真机预览和上传会被拒绝" : ""}`
   });
   if (platform.rejectedSyntax) {
     const found = findRejectedSyntax(output, platform.rejectedSyntax);
@@ -247,6 +234,9 @@ async function main() {
   }
   if (!PLATFORMS.includes(args.platform)) throw new Error(`Unsupported platform '${args.platform}'. Supported: ${PLATFORMS.join(", ")}`);
   const platform = (await import(`./lib/${args.platform}.mjs`)).default;
+  if (platform.buildOnly && !args.buildOnly) {
+    throw new Error(`Use ${platform.name} --build-only and import the output in DevTools. Automatic launch is unavailable.`);
+  }
   const target = args.device ? "device" : "simulator";
 
   const engine = args.engine ?? sh("npm", ["view", "@galacean/engine@alpha", "version"]).trim();

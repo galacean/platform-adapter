@@ -7,7 +7,7 @@ import Image from './Image';
 import Audio from './Audio';
 import AudioContext from './AudioContext';
 import HTMLElement from './HTMLElement';
-import OffscreenCanvas from './OffscreenCanvas';
+import OffscreenCanvas from '../../../../common/minigame/OffscreenCanvas';
 import './Performance';
 
 import platformAdapter from '../../../../common/global/PlatformAdapter';
@@ -48,10 +48,6 @@ Object.assign(platformAdapter.window, {
     clear() {
       tt.clearStorageSync();
     }
-  },
-  location: {
-    href: 'game.js',
-    reload() { }
   },
   OffscreenCanvas: OffscreenCanvas,
   innerWidth: innerWidth,

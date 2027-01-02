@@ -20,12 +20,11 @@ import {
   StaticCollider,
   SystemInfo,
   TextRenderer,
-  Texture2D
+  Texture2D,
+  TextureFormat
 } from "@galacean/engine";
 import { probe as dependencyProbe } from "conformance-dep";
-import { assert, Case, Context } from "../harness";
-
-declare const GameGlobal: any;
+import { assert, Case, Context, globalRoot } from "../harness";
 import {
   AssetType,
   averageColor,
@@ -281,10 +280,21 @@ export const engineOverrideCases: Case[] = [
     id: "texture2d-binary",
     category: "engine-override",
     title: "Galacean 二进制纹理（GLCN Texture2D）",
-    covers: "Texture2DDecoder.decode; WeChat: override that declares the image type of the blob",
+    covers: "Texture2DDecoder.decode with a PNG image",
     async run(ctx) {
       const texture = await load<Texture2D>(ctx.engine, `${ctx.local}/red.tex.bin`, AssetType.Texture);
       await expectTextureColor(ctx, texture, RED, 8, "binary texture");
+    }
+  },
+  {
+    id: "texture2d-binary-hdr",
+    category: "engine-override",
+    title: "Galacean 二进制 HDR 纹理",
+    covers: "Texture2DDecoder.decode with half-float HDR pixels",
+    async run(ctx) {
+      const texture = await load<Texture2D>(ctx.engine, `${ctx.local}/hdr.tex.bin`, AssetType.Texture);
+      assert(texture.format === TextureFormat.R16G16B16A16_SFloat, `expected RGBA16F, got ${texture.format}`);
+      await expectTextureColor(ctx, texture, RED, 8, "binary HDR texture");
     }
   },
   {
@@ -477,11 +487,11 @@ export const buildCases: Case[] = [
       const outcomes: string[] = [];
       for (const name of ["conf-sub", "conf-sub-top"]) {
         const loaded = await loadSubpackage(ctx, name);
-        const ran = ((GameGlobal as any).__conformanceSubpackages ?? []).includes(name);
+        const ran = ((globalRoot as any).__conformanceSubpackages ?? []).includes(name);
         outcomes.push(`${name}: ${loaded}, entry ${ran ? "ran" : "did not run"}`);
       }
       // DevTools only: what the simulator inserted for these subpackages (its loader and the entry scripts).
-      const g = GameGlobal as any;
+      const g = globalRoot as any;
       let inserted = "";
       try {
         const head = g.__$ownerHead ?? g.document?.head;

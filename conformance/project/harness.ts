@@ -1,5 +1,5 @@
 // Conformance harness that runs inside the mini-game.
-// User code is not rewritten by the adapter, so it reaches Web APIs through `GameGlobal.platformAdapter`
+// User code is not rewritten by the adapter, so it reaches Web APIs through `globalRoot.platformAdapter`
 // on purpose: that is exactly the object the rewritten Engine code calls.
 import { Camera, Engine, Entity, Script, Vector3, WebGLEngine } from "@galacean/engine";
 import config from "./conformance.config";
@@ -7,6 +7,7 @@ import config from "./conformance.config";
 declare const GameGlobal: any;
 declare const wx: any;
 declare const tt: any;
+declare const ks: any;
 declare const my: any;
 
 export type Status = "pass" | "fail" | "skip" | "manual" | "known";
@@ -23,7 +24,7 @@ export interface Context {
   root: Entity;
   /** The platform API bundle (`wx`, `tt` or `my`). */
   api: any;
-  /** `GameGlobal.platformAdapter`. */
+  /** `globalRoot.platformAdapter`. */
   adapter: any;
   /** Base URL that serves `assets/*` over HTTP from the runner. */
   remote: string;
@@ -65,12 +66,17 @@ export function assert(condition: unknown, message: string): asserts condition {
 }
 
 // Douyin also defines `wx`, so the platform the game was built for decides, not which globals exist.
-export const api = config.platform === "tiktok" ? tt : config.platform === "alipay" ? my : wx;
+export const api = config.platform === "tiktok" ? tt
+  : config.platform === "alipay" ? my
+  : config.platform === "kuaishou" && typeof ks !== "undefined" ? ks
+  : wx;
+export const globalRoot = config.platform === "alipay" ? globalThis : GameGlobal;
 
-/** The DevTools simulator reports the platform "devtools". A device run ignores its reports. */
+/** The DevTools simulator reports the platform "devtools" or Alipay IDE app "ide". A device run ignores its reports. */
 const simulator = (() => {
   try {
-    return api.getSystemInfoSync().platform === "devtools";
+    const info = api.getSystemInfoSync();
+    return info?.platform === "devtools" || info?.app === "ide" || info?.brand === "devtools";
   } catch {
     return false;
   }
@@ -121,11 +127,13 @@ function showSummary(finished: Array<{ id: string; showDetail?: boolean } & Case
     if (result.status !== "pass") console.log(`[conformance] ${MARK[result.status]} ${result.id}: ${result.detail ?? ""}`);
   }
   if (config.target !== "device" && collectorReachable) return;
-  api.showModal?.({
-    title: `${config.platform} ${config.engineVersion} · ${config.runId}`,
-    content: [head, collectorReachable ? "已上报" : "未连上电脑，请截图", ...lines.slice(0, 14)].join("\n"),
-    showCancel: false
-  });
+  const title = `${config.platform} ${config.engineVersion} · ${config.runId}`;
+  const content = [head, collectorReachable ? "已上报" : "未连上电脑，请截图", ...lines.slice(0, 14)].join("\n");
+  if (typeof api.showModal === "function") {
+    api.showModal({ title, content, showCancel: false });
+  } else if (typeof api.alert === "function") {
+    api.alert({ title, content });
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -177,7 +185,7 @@ class PixelCapture extends Script {
 
 async function createEngine(physics: any): Promise<WebGLEngine> {
   return WebGLEngine.create({
-    canvas: GameGlobal.platformAdapter.canvas,
+    canvas: globalRoot.platformAdapter.canvas,
     physics,
     graphicDeviceOptions: { webGLMode: config.webGLMode, alpha: false } as any
   });
@@ -271,7 +279,7 @@ export async function runConformance(cases: Case[], createPhysics?: () => any): 
   const base: Omit<Context, "root"> = {
     engine,
     api,
-    adapter: GameGlobal.platformAdapter,
+    adapter: globalRoot.platformAdapter,
     remote: `${config.collector}/assets`,
     local: "public/conformance",
     physics,
@@ -355,7 +363,8 @@ export async function runConformance(cases: Case[], createPhysics?: () => any): 
 function describeDevice(): string {
   try {
     const info = api.getSystemInfoSync();
-    return [info.platform, info.brand, info.model, info.system, `app ${info.version}`, `SDK ${info.SDKVersion}`].filter(Boolean).join(" · ");
+    const sdk = info.SDKVersion || api.SDKVersion;
+    return [info.platform, info.brand, info.model, info.system, `app ${info.version}`, `SDK ${sdk}`].filter(Boolean).join(" · ");
   } catch (error) {
     return `unknown (${describeError(error)})`;
   }
