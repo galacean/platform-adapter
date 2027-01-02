@@ -169,6 +169,8 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     img.onload();
     expect(imgLoaded).toBe(true);
 
+    expect(adapter.document.createElement('audio').canPlayType('audio/wav')).toBe('maybe');
+
     const ctx = new adapter.window.AudioContext();
     const decoded = await ctx.decodeAudioData(new ArrayBuffer(8));
     expect(decoded.duration).toBe(0.25);
