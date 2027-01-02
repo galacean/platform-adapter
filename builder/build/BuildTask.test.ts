@@ -38,6 +38,16 @@ it('resolves linked packages from their installation and adapts their browser AP
   expect(probe('GameGlobal.platformAdapter = { performance: { now: () => 34 } }')).toBe('red 34');
 });
 
+it('preserves CommonJS exports when a script uses the whole namespace', () => {
+  const { write, build, run } = project();
+  write('package.json', '{"type":"module","dependencies":{"util-kit":"1"}}');
+  write('node_modules/util-kit/package.json', '{"name":"util-kit","main":"index.js"}');
+  write('node_modules/util-kit/index.js', 'module.exports = { value: 42 };');
+  write('game.ts', 'import * as kit from "util-kit"; const { value } = kit; console.log(value, kit.default.value);');
+  build('--minify');
+  expect(run('import("./game.js")')).toBe('42 42');
+});
+
 it('fails the build when a package import cannot be resolved', () => {
   const { write, build } = project();
   write('package.json', '{}');

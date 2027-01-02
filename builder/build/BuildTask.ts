@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import path from 'path';
 import fs from 'fs-extra';
-import { rollup, type Plugin } from 'rollup';
+import { rollup, type Plugin, type PreRenderedChunk } from 'rollup';
 import copy from 'rollup-plugin-copy';
 import commonjs from '@rollup/plugin-commonjs';
 import resolve from '@rollup/plugin-node-resolve';
@@ -218,6 +218,24 @@ class BuildTask {
     const links = linkedPackages(buildSettings);
     const npmModules = [/\/node_modules\//, ...links.map(({ root }) => escapeGlob(root) + '**')];
     const layout = gameLayout(buildSettings, buildParams.input);
+    const fileName = ({ facadeModuleId, name }: PreRenderedChunk) => {
+      // An entry has a facade. Other chunks are named by module ID below.
+      const id = normalizePath(facadeModuleId ?? name);
+      const file = id.replace(/\.[cm]?[jt]sx?$/, '') + '.js';
+      if (!path.isAbsolute(id)) return '_virtual/' + path.posix.basename(file);
+      const relative = normalizePath(path.relative(buildSettings.project, file));
+      // Strip the installation prefix, including pnpm's virtual store.
+      const dependency = relative.split(/(?:^|\/)node_modules\//).pop();
+      if (dependency !== relative) return dependencyPath + '/' + dependency;
+      const link = links.find(({ root }) => id.startsWith(root));
+      if (link) return path.posix.join(dependencyPath, link.name, file.slice(link.root.length));
+      if (layout && relative.startsWith(layout.prefix)) {
+        const local = relative.slice(layout.prefix.length);
+        if (layout.siblings.has(facadeModuleId) || layout.inPackage(local)) return local;
+      }
+      return relative.startsWith('../') ? dependencyPath + '/' + path.posix.basename(file) : relative;
+    };
+
     // npm feature probes can run before the game imports the polyfill.
     const host = globalDefinition[buildSettings.platform];
     const npmGlobal = `((typeof ${host} !== "undefined" && ${host}.platformAdapter) || globalThis)`;
@@ -271,29 +289,13 @@ class BuildTask {
         dir: buildSettings.output,
         format: 'es',
         sourcemap: !!buildSettings.sourcemap,
-        preserveModules: true,
-        preserveModulesRoot: buildSettings.project,
-        esModule: true,
-        // Rollup otherwise bases external paths on the common directory of all
-        // modules, which changes with nested entries and linked dependencies.
+        // Give each included module its own file, but let Rollup materialize CommonJS
+        // namespaces. preserveModules would expose the proxy's static exports only.
+        manualChunks: (id, { getModuleInfo }) => getModuleInfo(id).isIncluded ? id : undefined,
+        hoistTransitiveImports: false,
         paths: id => path.isAbsolute(id) ? normalizePath(path.relative(buildSettings.project, id)) : id,
-        entryFileNames: ({ name, facadeModuleId }) => {
-          // Strip the installation prefix, including pnpm's virtual store.
-          const dependency = name.split(/(?:^|\/)node_modules\//).pop();
-          if (dependency !== name) return `${dependencyPath}/${dependency}.js`;
-          const id = normalizePath(facadeModuleId ?? '');
-          const link = links.find(({ root }) => id.startsWith(root));
-          if (link) {
-            const dir = path.posix.dirname(id.slice(link.root.length));
-            return path.posix.join(dependencyPath, link.name, dir, path.posix.basename(name) + '.js');
-          }
-          if (layout && name.startsWith(layout.prefix)) {
-            const local = name.slice(layout.prefix.length) + '.js';
-            if (layout.siblings.has(facadeModuleId) || layout.inPackage(local)) return local;
-          }
-          return '[name].js';
-        },
-        chunkFileNames: '[name].js',
+        entryFileNames: fileName,
+        chunkFileNames: fileName,
         exports: 'named',
         compact: !!buildSettings.minify,
       });
