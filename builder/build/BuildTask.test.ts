@@ -53,21 +53,26 @@ it('shares the prebuilt engine with CommonJS and mixed modules on ES2017 targets
   write('package.json', '{"type":"module","dependencies":{"@galacean/example":"1","kit":"1"}}');
   write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
   write('node_modules/@galacean/example/browser.js', 'export class Script {}');
-  write('node_modules/kit/package.json', '{"name":"kit","main":"index.js"}');
+  write('node_modules/kit/package.json', '{"name":"kit","main":"index.js","module":"module.mjs"}');
   write('node_modules/kit/index.js', `
     exports.KitScript = require("@galacean/example").Script;
     try { exports.GuardedScript = require("@galacean/example").Script; } catch { exports.GuardedScript = null; }
     try { require("missing-optional"); } catch { exports.fallback = true; }
   `);
   write('node_modules/kit/mixed.js', 'export const MixedScript = require("@galacean/example").Script;');
+  write('node_modules/kit/module.mjs', 'export const ModuleScript = require("@galacean/example").Script;');
   write('game.ts', `
     import { Script } from "@galacean/example";
-    import { KitScript, GuardedScript, fallback } from "kit";
+    import { ModuleScript } from "kit";
+    import { KitScript, GuardedScript, fallback } from "kit/index.js";
     import { MixedScript } from "kit/mixed.js";
-    console.log(Script === KitScript, Script === GuardedScript, Script === MixedScript, fallback);
+    for (const [name, ctor] of Object.entries({ KitScript, GuardedScript, MixedScript, ModuleScript })) {
+      if (ctor !== Script) throw new Error(name + " does not share the prebuilt Script");
+    }
+    console.log(fallback);
   `);
   build('--minify');
-  expect(run('import("./game.js")')).toBe('true true true true');
+  expect(run('import("./game.js")')).toBe('true');
   for (const file of fs.readdirSync(path.join(dir, 'dist'), { recursive: true, encoding: 'utf8' })) {
     if (file.endsWith('.js')) expect(read(file), file).not.toMatch(/\bcatch\s*\{/);
   }

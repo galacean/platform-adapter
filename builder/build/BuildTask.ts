@@ -235,6 +235,7 @@ class BuildTask {
     const minify = !!buildSettings.minify;
     const links = linkedPackages(buildSettings);
     const npmModules = [/\/node_modules\//, ...links.map(({ root }) => escapeGlob(root) + '**')];
+    const extensions = ['.js', '.ts', '.mjs', '.cjs'];
     const layout = gameLayout(buildSettings, buildParams.input);
     const externals = prebuiltModules(buildSettings.project, buildParams.dependencies);
     const fileName = ({ facadeModuleId, name }: PreRenderedChunk) => {
@@ -266,11 +267,13 @@ class BuildTask {
         resolve({
           browser: true,
           preferBuiltins: false,
-          extensions: ['.js', '.ts', '.mjs', '.cjs'],
+          extensions,
           allowExportsFolderMapping: true,
         }),
         commonjs({
           include: npmModules,
+          // CommonJS runs before SWC, so only parse the resolver's JavaScript inputs here.
+          extensions: extensions.filter(ext => ext.endsWith('js')),
           transformMixedEsModules: true,
           // Engine bundles expose named exports, so require() needs their namespace.
           esmExternals: id => externals.has(id),
