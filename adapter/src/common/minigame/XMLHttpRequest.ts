@@ -52,7 +52,9 @@ export default class MiniGameXMLHttpRequest {
   }
 
   protected isTimeout(error: any, message: string) {
-    return /\b(?:timeout|timed out)\b/i.test(message);
+    // Native errors can echo the request URL, including a "timeout" query parameter.
+    const reason = String(message).replace(/\b\w+:\/\/\S+/g, '');
+    return /\b(?:timeout|timed out)\b/i.test(reason);
   }
 
   open(method: string, url: string) {

@@ -85,6 +85,17 @@ describe.each([
     expect(xhr.onloadend).toHaveBeenCalledOnce();
   });
 
+  it('reports a domain error even if the URL contains timeout', () => {
+    const { xhr, calls } = setup();
+    const url = 'https://example.com/config.json?timeout=5000';
+    const errMsg = `request:fail url not in domain list, url == ${url}`;
+    xhr.open('GET', url);
+    xhr.send();
+    calls[0].fail(api === 'tt' ? { errNo: 21100, errMsg } : { errMsg });
+    expect(xhr.onerror).toHaveBeenCalledWith(errMsg);
+    expect(xhr.ontimeout).not.toHaveBeenCalled();
+  });
+
   it('clears the fallback timer on native timeout', () => {
     vi.useFakeTimers();
     const { xhr, calls, abort } = setup();
