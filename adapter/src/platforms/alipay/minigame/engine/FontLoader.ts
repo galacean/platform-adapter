@@ -75,7 +75,7 @@ var FontLoader = /*#__PURE__*/ function(Loader) {
         register(fontUrl);
         return;
       }
-      if (/^https?:\/\//i.test(fontUrl)) {
+      if (/^https?:\/\//i.test(fontUrl) && !XMLHttpRequest.isVirtualFile?.(fontUrl)) {
         my.downloadFile({
           url: fontUrl,
           success: function(res) {

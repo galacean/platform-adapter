@@ -42,7 +42,7 @@ it('emits only supported targets and gives each app its own output', () => {
     expect(() => build('all', dir, ['dep.js', './dep.js'])).toThrow(/Duplicate output/);
     expect(fs.existsSync(path.join(dir, 'all'))).toBe(false);
     expect(build('kuaishou')).toEqual(['dep.js']);
-    expect(build('wechat')).toEqual(['dist/wechat/minigame/dep.js', 'dist/wechat/miniprogram/dep.js']);
+    expect(build('wechat')).toEqual(['minigame', 'miniprogram'].map(app => path.join('dist', 'wechat', app, 'dep.js')));
     expect(build('all')).toHaveLength(5);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

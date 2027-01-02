@@ -48,8 +48,8 @@ it('preserves CommonJS exports when a script uses the whole namespace', () => {
   expect(run('import("./game.js")')).toBe('42 42');
 });
 
-it('shares the prebuilt engine module with CommonJS dependencies', () => {
-  const { write, build, run } = project();
+it('shares the prebuilt engine with CommonJS and mixed modules on ES2017 targets', () => {
+  const { dir, write, read, build, run } = project();
   write('package.json', '{"type":"module","dependencies":{"@galacean/example":"1","kit":"1"}}');
   write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
   write('node_modules/@galacean/example/browser.js', 'export class Script {}');
@@ -59,13 +59,18 @@ it('shares the prebuilt engine module with CommonJS dependencies', () => {
     try { exports.GuardedScript = require("@galacean/example").Script; } catch { exports.GuardedScript = null; }
     try { require("missing-optional"); } catch { exports.fallback = true; }
   `);
+  write('node_modules/kit/mixed.js', 'export const MixedScript = require("@galacean/example").Script;');
   write('game.ts', `
     import { Script } from "@galacean/example";
     import { KitScript, GuardedScript, fallback } from "kit";
-    console.log(Script === KitScript, Script === GuardedScript, fallback);
+    import { MixedScript } from "kit/mixed.js";
+    console.log(Script === KitScript, Script === GuardedScript, Script === MixedScript, fallback);
   `);
   build('--minify');
-  expect(run('import("./game.js")')).toBe('true true true');
+  expect(run('import("./game.js")')).toBe('true true true true');
+  for (const file of fs.readdirSync(path.join(dir, 'dist'), { recursive: true, encoding: 'utf8' })) {
+    if (file.endsWith('.js')) expect(read(file), file).not.toMatch(/\bcatch\s*\{/);
+  }
 });
 
 it('fails the build when a package import cannot be resolved', () => {

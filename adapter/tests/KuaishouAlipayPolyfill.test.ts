@@ -475,8 +475,10 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
     class FakeFontLoader extends FakeLoader {}
     const loadFontCalls: string[] = [];
     const loadFontFaceCalls: any[] = [];
+    const downloadFile = vi.fn(({ success }) => success({ apFilePath: 'https://resource/cached.ttf' }));
     vm.runInNewContext(fontSrc, {
       FontLoader: FakeFontLoader,
+      XMLHttpRequest: adapter.XMLHttpRequest,
       Loader: FakeLoader,
       AssetPromise: Promise,
       Utils: { resolveAbsoluteUrl: (_a: string, b: string) => b },
@@ -485,6 +487,7 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
       setTimeout,
       Date,
       my: {
+        downloadFile,
         loadFont: (p: string) => {
           loadFontCalls.push(p);
           return 'MyLoadedFamily';
@@ -499,9 +502,12 @@ describe('Kuaishou & Alipay compiled polyfill VM verification', () => {
         }),
       },
     });
-    const family1 = await (FakeFontLoader.prototype as any)._registerFont('TestFont', 'public/font.ttf');
-    expect(family1).toBe('MyLoadedFamily');
-    expect(loadFontCalls).toEqual(['public/font.ttf']);
+    const localFonts = ['public/font.ttf', 'https://usr/a.ttf', 'https://resource/b.ttf'];
+    for (const url of [...localFonts, 'https://resource.example.com/font.ttf']) {
+      await expect((FakeFontLoader.prototype as any)._registerFont('TestFont', url)).resolves.toBe('MyLoadedFamily');
+    }
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    expect(loadFontCalls).toEqual([...localFonts, 'https://resource/cached.ttf']);
 
     class FakeFontLoader2 extends FakeLoader {}
     vm.runInNewContext(fontSrc, {

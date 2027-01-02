@@ -1,12 +1,17 @@
 import MiniGameXMLHttpRequest from '../../../../common/minigame/XMLHttpRequest';
 
 export default class XMLHttpRequest extends MiniGameXMLHttpRequest {
+  // Alipay also represents local files as HTTP(S) URLs.
+  static isVirtualFile(url: string) {
+    return /^https?:\/\/(usr|resource)\//i.test(url);
+  }
+
   constructor() {
     super(my);
   }
 
   protected isLocalPath(url: string) {
-    return /^https?:\/\/(usr|resource)\//i.test(url) || super.isLocalPath(url);
+    return XMLHttpRequest.isVirtualFile(url) || super.isLocalPath(url);
   }
 
   protected isTimeout(error: any, message: string) {
