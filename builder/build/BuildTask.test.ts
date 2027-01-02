@@ -13,25 +13,29 @@ const project = (entry = 'game.ts') => {
   const build = (...args: string[]) => execFileSync(process.execPath, [
     cli, '--project', '.', '--entry', entry, '-o', 'dist', '--platform', 'kuaishou', '--app', 'minigame', ...args
   ], { cwd: dir, stdio: 'pipe' });
-  return { dir, write, read, build };
+  const run = (code: string) => execFileSync(process.execPath, ['-e', code], {
+    cwd: path.join(dir, 'dist'), encoding: 'utf8'
+  }).trim();
+  return { dir, write, read, build, run };
 };
 
 it('resolves linked packages from their installation and adapts their browser APIs', () => {
-  const { dir, write, build } = project();
+  const { dir, write, build, run } = project();
   write('package.json', '{"type":"module","dependencies":{"palette":"1","widget":"file:widget"}}');
   const store = 'node_modules/.pnpm/palette@1/node_modules';
   write(`${store}/palette/package.json`, '{"name":"palette","dependencies":{"color":"1"}}');
   write(`${store}/palette/index.js`, 'export { color } from "color";');
   write(`${store}/color/index.js`, 'export const color = "red";');
   write('widget/package.json', '{"name":"widget"}');
-  write('widget/index.js', 'module.exports = window.innerWidth;');
+  write('widget/index.js', 'module.exports = typeof performance === "object" ? performance.now() : -1;');
   fs.ensureSymlinkSync(path.join(dir, store, 'palette'), path.join(dir, 'node_modules/palette'), 'junction');
   fs.ensureSymlinkSync(path.join(dir, 'widget'), path.join(dir, 'node_modules/widget'), 'junction');
-  write('game.ts', 'import { color } from "palette"; import width from "widget"; console.log(color, width);');
+  write('game.ts', 'import { color } from "palette"; import time from "widget"; console.log(color, time);');
   build();
-  const init = 'globalThis.GameGlobal = { platformAdapter: { window: { innerWidth: 375 } } }; import("./game.js");';
-  const result = execFileSync(process.execPath, ['-e', init], { cwd: path.join(dir, 'dist'), encoding: 'utf8' });
-  expect(result.trim()).toBe('red 375');
+  const probe = (init: string) => run(`globalThis.GameGlobal = {}; ${init}; import("./game.js");`);
+  expect(probe('delete globalThis.performance')).toBe('red -1');
+  expect(probe('globalThis.performance = { now: () => 12 }')).toBe('red 12');
+  expect(probe('GameGlobal.platformAdapter = { performance: { now: () => 34 } }')).toBe('red 34');
 });
 
 it('fails the build when a package import cannot be resolved', () => {
@@ -46,12 +50,25 @@ it('places nested game entries beside their configuration and keeps project-rela
   write('package.json', '{"dependencies":{"@galacean/example":"1"}}');
   write('node_modules/@galacean/example/package.json', '{"name":"@galacean/example","main":"browser.js"}');
   write('node_modules/@galacean/example/browser.js', 'export const version = 1;');
-  write('game.json', '{"subpackages":[{"root":"level"}]}');
+  write('game.json', '{"subpackages":[{"root":"level"},{"root":"stage.js"},{"root":"src/kept.js"}]}');
   write('src/game.ts', 'import { version } from "@galacean/example"; console.log(version);');
   write('src/level/game.ts', 'console.log("level");');
-  build('--subpackages', 'src/level/game.ts');
+  write('src/stage.ts', 'console.log("stage");');
+  write('src/kept.ts', 'console.log("kept");');
+  build('--subpackages', 'src/level/game.ts', 'src/stage.ts', 'src/kept.ts');
   expect(read('game.js')).toContain('./dependencies/@galacean/example/browser.js');
   expect(read('level/game.js')).toContain('level');
+  expect(read('stage.js')).toContain('stage');
+  expect(read('src/kept.js')).toContain('kept');
+});
+
+it('keeps a delayed entry beside the game bootstrap', () => {
+  const { write, build, run } = project('src/game.ts');
+  write('package.json', '{}');
+  write('src/game.ts', 'ks.loadSubpackage({ success() { require("./entry"); } });');
+  write('src/entry.ts', 'console.log("started");');
+  build('--subpackages', 'src/entry.ts');
+  expect(run('globalThis.ks = { loadSubpackage: opts => opts.success() }; require("./game.js");')).toBe('started');
 });
 
 it('bundles an installed dependency named like a Node builtin without --extraWASM', () => {
@@ -91,19 +108,19 @@ it('resolves browser mappings and package subpaths before adapting dependencies'
   expect(read('scripts/use.js')).toContain('../dependencies/@galacean/example/browser.js');
   expect(read('scripts/use.js')).toContain('../dependencies/store/esm/store.js');
   expect(read('dependencies/store/esm/store.js')).toContain('5');
-  expect(read('dependencies/mapped/web.js')).toContain('GameGlobal.platformAdapter.window');
-  expect(read('dependencies/mapped/web.js')).not.toContain('platformAdapter.URL');
+  expect(read('dependencies/mapped/web.js')).toContain('GameGlobal.platformAdapter');
+  expect(read('dependencies/mapped/web.js')).not.toContain('.URL');
 });
 
 it('only externalizes the platform modules and configured WASM loader', () => {
-  const { write, read, build } = project();
+  const { write, read, build } = project('src/game.ts');
   write('package.json', '{}');
   const scripts = ['polyfill', 'polyfill.extra', 'polyfill/Start', 'codec.release', 'codec.release.utility', 'codecXrelease'];
   for (const name of scripts) write(`scripts/${name}.ts`, `console.log("${name}");`);
   write('scripts/register.ts', `import "../polyfill.js"; import "../lib/codec.release.js";
     ${scripts.map(name => `import "./${name}";`).join('\n')}
     console.log("registered");`);
-  write('game.ts', 'import "polyfill"; import "./codec.release"; import "./scripts/register";');
+  write('src/game.ts', 'import "./polyfill"; import "./codec.release"; import "../scripts/register";');
   write('lib/codec.release.js', 'console.log(window);');
   write('lib/codec.release.wasm', 'binary');
   write('wasm.json', '{"codec":{"loader":"lib/codec.release.js","wasmBinary":"lib/codec.release.wasm"}}');
@@ -112,5 +129,10 @@ it('only externalizes the platform modules and configured WASM loader', () => {
   expect(read('scripts/register.js')).toContain('../codec.release.js');
   expect(read('scripts/register.js')).toContain('../polyfill.js');
   expect(read('game.js')).toContain('./codec.release');
+  expect(read('game.js')).toContain('./polyfill.js');
   expect(read('codec.release.js')).toContain('platformAdapter');
+
+  write('src/polyfill.ts', 'console.log("local");');
+  build('--extraWASM', 'wasm.json');
+  expect(read('game.js')).toContain('./src/polyfill.js');
 });

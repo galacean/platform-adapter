@@ -37,22 +37,34 @@ function linkedPackages({ project, dependencies = [] }: BuildSettings) {
     .filter(pkg => !pkg.root.includes('/node_modules/'));
 }
 
-// Only relocate the selected game entry and its declared subpackages. Keep an
-// explicit game root or a bootstrap already supplied through --assets intact.
-function gameLayout({ app, platform, project, entry, output }: BuildSettings) {
+// Resolve imports and emit files against the same layout. Root assets are
+// copied by basename, but are not yet in the output during module resolution.
+function gameLayout({ app, platform, project, entry, output, assets }: BuildSettings, input: string[]) {
   if (app !== 'minigame' || !entry || !/^game\.[jt]s$/.test(path.basename(entry))) return;
-  const source = normalizePath(path.relative(project, path.dirname(entry)));
-  if (!source || fs.existsSync(path.join(output, 'game.js'))) return;
+  const main = path.resolve(entry);
+  const dir = path.dirname(main);
+  const source = normalizePath(path.relative(project, dir));
+  if (!source) return;
+  const files = new Map(assets.filter(file => fs.existsSync(file)).map(file => [path.basename(file), file]));
+  if (files.has('game.js')) return;
   const config = platform === 'alipay' ? 'mini.project.json' : 'project.config.json';
-  const root = loadPackageJson(path.join(output, config))?.miniprogramRoot;
+  const root = files.has(config) && loadPackageJson(files.get(config))?.miniprogramRoot;
   if (root && path.resolve(output, root) !== path.resolve(output)) return;
-  const game = loadPackageJson(path.join(output, 'game.json'));
+  const game = files.has('game.json') && loadPackageJson(files.get('game.json'));
   const packages: string[] = (game?.subpackages ?? game?.subPackages ?? [])
-    .map(({ root }) => path.posix.join(root, '/'));
-  return { prefix: source + '/', packages };
+    .map(({ root }) => path.posix.normalize(root).replace(/\/$/, ''));
+  const inPackage = (file: string) => packages.some(root => file === root || file.startsWith(root + '/'));
+  // A delayed require("./entry") is left intact by Rollup. Keep explicit
+  // sibling inputs together unless the manifest specifies their original path.
+  const siblings = new Set([main]);
+  for (const file of input) {
+    const id = path.resolve(file);
+    if (path.dirname(id) === dir && !inPackage(`${source}/${path.parse(id).name}.js`)) siblings.add(id);
+  }
+  return { prefix: source + '/', siblings, inPackage };
 }
 
-function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildParams['dependencies']): Plugin {
+function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildParams['dependencies'], siblings?: Set<string>): Plugin {
   // The adapter writes each loader to the output root, even when its source lives elsewhere.
   const modules = new Map<string, string>();
   for (const loader of ['polyfill.js', ...wasm.map(item => item.loader)]) {
@@ -61,15 +73,23 @@ function platformModules({ project, wasm = [] }: BuildSettings, bundles: BuildPa
     modules.set(path.resolve(project, name), name);
     modules.set(path.resolve(project, loader), name);
   }
+  const lookup = (id: string) => modules.get(id) ?? modules.get(id + '.js');
   return {
     name: 'platform-modules',
-    resolveId(source, importer) {
+    async resolveId(source, importer) {
       if (!importer) return;
       // Only the exact package entry is a prebuilt file. Resolve subpaths through package exports.
       const bundle = bundles.find(entry => entry.find === source);
       if (bundle) return { id: path.resolve(project, dependencyPath, bundle.replacement), external: 'relative' };
       const id = source.startsWith('.') ? path.resolve(path.dirname(importer), source) : source;
-      const name = modules.get(id) ?? modules.get(id + '.js');
+      let name = lookup(id);
+      if (!name && source.startsWith('./') && siblings?.has(importer)) {
+        name = lookup(source.slice(2));
+        if (name) {
+          const local = await this.resolve(source, importer, { skipSelf: true });
+          if (local) return local;
+        }
+      }
       if (!name) return;
       return path.isAbsolute(id)
         ? { id: path.resolve(project, name), external: 'relative' }
@@ -197,11 +217,15 @@ class BuildTask {
     const buildSettings = this._buildSettings;
     const links = linkedPackages(buildSettings);
     const npmModules = [/\/node_modules\//, ...links.map(({ root }) => escapeGlob(root) + '**')];
+    const layout = gameLayout(buildSettings, buildParams.input);
+    // npm feature probes can run before the game imports the polyfill.
+    const host = globalDefinition[buildSettings.platform];
+    const npmGlobal = `((typeof ${host} !== "undefined" && ${host}.platformAdapter) || globalThis)`;
     return rollup({
       input: buildParams.input,
       makeAbsoluteExternalsRelative: true,
       plugins: [
-        platformModules(buildSettings, withEngineAliases(buildParams.dependencies)),
+        platformModules(buildSettings, withEngineAliases(buildParams.dependencies), layout?.siblings),
         resolve({
           browser: true,
           preferBuiltins: false,
@@ -222,7 +246,7 @@ class BuildTask {
             minify: !!buildSettings.minify
           },
         }),
-        pluginReplaceWebAPI(globalDefinition[buildSettings.platform], '.platformAdapter', '', refWebAPI, npmModules),
+        pluginReplaceWebAPI(npmGlobal, '', '', refWebAPI, npmModules),
         lowersBigIntLiterals(buildSettings.platform) && downlevelBigInt(),
         copy({
           targets: buildParams.copyAssets
@@ -243,7 +267,6 @@ class BuildTask {
       }
     })
     .then(async (bundled) => {
-      const layout = gameLayout(buildSettings);
       await bundled.write({
         dir: buildSettings.output,
         format: 'es',
@@ -265,8 +288,8 @@ class BuildTask {
             return path.posix.join(dependencyPath, link.name, dir, path.posix.basename(name) + '.js');
           }
           if (layout && name.startsWith(layout.prefix)) {
-            const local = name.slice(layout.prefix.length);
-            if (local === 'game' || layout.packages.some(root => local.startsWith(root))) return local + '.js';
+            const local = name.slice(layout.prefix.length) + '.js';
+            if (layout.siblings.has(facadeModuleId) || layout.inPackage(local)) return local;
           }
           return '[name].js';
         },
